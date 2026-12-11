@@ -24,6 +24,7 @@ export type LibraryFilter =
   | { type: 'unsorted' }
   | { type: 'downloads' }
   | { type: 'artist'; value: string }
+  | { type: 'album'; albumArtist: string; album: string }
   | { type: 'tag'; value: string };
 
 export type IngestProgress = {

@@ -1,5 +1,9 @@
+import { ChevronRight } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import type { LibraryFilter, Track } from '../types';
 import { ScrollArea } from './ui/scroll-area';
+import { Button } from './ui/button';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible';
 import { cn } from '../lib/utils';
 
 type Props = { tracks: Track[]; filter: LibraryFilter; activeDownloads?: number; onFilter: (filter: LibraryFilter) => void };
@@ -7,9 +11,12 @@ const active = (filter: LibraryFilter, type: LibraryFilter['type'], value?: stri
 
 export function Sidebar({ tracks, filter, activeDownloads = 0, onFilter }: Props) {
   const artists = [...new Set(tracks.map((track) => track.albumArtist).filter(Boolean))].sort();
+  const artistAlbums = artists.map((artist) => ({ artist, albums: [...new Set(tracks.filter((track) => track.albumArtist === artist).map((track) => track.album).filter(Boolean))].sort() }));
+  const [expandedArtists, setExpandedArtists] = useState<Set<string>>(() => readExpandedArtists());
+  useEffect(() => { localStorage.setItem('jukejamz.expandedAlbumArtists', JSON.stringify([...expandedArtists])); }, [expandedArtists]);
   const unsortedCount = tracks.filter((track) => !track.artist.trim() || !track.albumArtist.trim()).length;
   const recentCount = tracks.filter((track) => Date.now() / 1000 - track.updatedAt < 86400 * 7).length;
-  return <aside className="mac-sidebar flex w-52 shrink-0 flex-col border-r border-slate-800 p-3">
+  return <aside className="mac-sidebar flex w-[340px] shrink-0 flex-col border-r border-slate-800 p-3">
     <ScrollArea className="min-h-0 flex-1">
       <SectionLabel>Library</SectionLabel>
       <nav className="space-y-1">
@@ -20,11 +27,30 @@ export function Sidebar({ tracks, filter, activeDownloads = 0, onFilter }: Props
       </nav>
       <SectionLabel className="mt-6">Album Artists</SectionLabel>
       <nav className="space-y-0.5 pb-4">
-        {artists.map((artist) => <SideButton key={artist} label={artist} selected={active(filter, 'artist', artist)} onClick={() => onFilter({ type: 'artist', value: artist })}/>) }
+        {artistAlbums.map(({ artist, albums }) => <ArtistAlbums key={artist} artist={artist} albums={albums} open={expandedArtists.has(artist)} filter={filter} onOpenChange={(open) => setExpandedArtists((current) => { const next = new Set(current); if (open) next.add(artist); else next.delete(artist); return next; })} onFilter={onFilter}/>) }
       </nav>
     </ScrollArea>
   </aside>;
 }
 
-function SectionLabel({ children, className }: { children: React.ReactNode; className?: string }) { return <h3 className={cn('mb-2 px-2 text-[10px] font-semibold uppercase tracking-wider text-slate-500', className)}>{children}</h3>; }
-function SideButton({ label, count, selected, live, onClick }: { label: string; count?: number; selected: boolean; live?: boolean; onClick: () => void }) { return <button onClick={onClick} className={cn('flex h-8 w-full items-center justify-between rounded-lg px-2.5 text-left text-xs text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200', selected && 'bg-gradient-to-b from-blue-500 to-blue-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.25)] hover:text-white')}><span className="flex min-w-0 items-center gap-2">{live && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-400"/>}<span className="truncate">{label}</span></span>{count !== undefined && <span className="font-mono text-[10px]">{count}</span>}</button>; }
+function SectionLabel({ children, className }: { children: React.ReactNode; className?: string }) { return <h3 className={cn('mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500', className)}>{children}</h3>; }
+function SideButton({ label, count, selected, live, onClick }: { label: string; count?: number; selected: boolean; live?: boolean; onClick: () => void }) { return <button onClick={onClick} className={cn('flex h-8 w-full items-center justify-between rounded-lg px-2.5 text-left text-[13px] text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-200', selected && 'bg-gradient-to-b from-blue-500 to-blue-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.25)] hover:text-white')}><span className="flex min-w-0 items-center gap-2">{live && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-blue-400"/>}<span className="truncate">{label}</span></span>{count !== undefined && <span className="font-mono text-[11px]">{count}</span>}</button>; }
+
+function ArtistAlbums({ artist, albums, open, filter, onOpenChange, onFilter }: { artist: string; albums: string[]; open: boolean; filter: LibraryFilter; onOpenChange: (open: boolean) => void; onFilter: (filter: LibraryFilter) => void }) {
+  const artistSelected = filter.type === 'artist' && filter.value === artist;
+  const containsSelectedAlbum = filter.type === 'album' && filter.albumArtist === artist;
+  return <Collapsible open={open} onOpenChange={onOpenChange}>
+    <div className={cn('flex h-8 items-center rounded-lg transition-colors hover:bg-slate-800', artistSelected && 'bg-gradient-to-b from-blue-500 to-blue-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.25)]', containsSelectedAlbum && 'bg-slate-800/80')}>
+      <CollapsibleTrigger asChild><Button variant="ghost" size="icon" className={cn('h-8 w-7 shrink-0 rounded-lg text-slate-500 hover:bg-transparent hover:text-slate-200', artistSelected && 'text-white hover:text-white')} aria-label={`${open ? 'Collapse' : 'Expand'} ${artist}`}><ChevronRight className={cn('h-3.5 w-3.5 transition-transform', open && 'rotate-90')}/></Button></CollapsibleTrigger>
+      <button className={cn('min-w-0 flex-1 truncate pr-2 text-left text-[13px] text-slate-400', artistSelected && 'text-white', containsSelectedAlbum && 'text-slate-200')} onClick={() => onFilter({ type: 'artist', value: artist })}>{artist}</button>
+    </div>
+    <CollapsibleContent className="ml-3 border-l border-slate-800 pb-1 pl-3 pt-1">
+      {albums.map((album) => { const selected = filter.type === 'album' && filter.albumArtist === artist && filter.album === album; return <button key={album} onClick={() => onFilter({ type: 'album', albumArtist: artist, album })} className={cn('flex h-7 w-full items-center truncate rounded-md px-2 text-left text-xs text-slate-500 transition-colors hover:bg-slate-800 hover:text-slate-200', selected && 'bg-blue-950/80 text-blue-300')}>{album}</button>; })}
+    </CollapsibleContent>
+  </Collapsible>;
+}
+
+function readExpandedArtists(): Set<string> {
+  try { return new Set(JSON.parse(localStorage.getItem('jukejamz.expandedAlbumArtists') ?? '[]') as string[]); }
+  catch { return new Set(); }
+}

@@ -11,7 +11,7 @@ const meta = { title: 'JukeJamz/Application', parameters: { layout: 'fullscreen'
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const FullApplication: Story = { render: () => <div className="h-screen w-screen"><App/></div> };
-export const ToolbarOnly: Story = { render: () => <Toolbar search="" onSearch={()=>{}} onAdd={()=>{}} onReveal={()=>{}}/> };
+export const ToolbarOnly: Story = { render: () => <Toolbar search="" onSearch={()=>{}} onAdd={()=>{}}/> };
 export const SidebarOnly: Story = { parameters: { layout: 'centered' }, render: () => <div className="h-[650px]"><Sidebar tracks={sampleTracks} filter={{type:'all'}} onFilter={()=>{}}/></div> };
 export const TrackList: Story = { render: () => <div className="h-[650px] w-[900px]"><TrackTable tracks={sampleTracks} selectedId={1} playingId={1} isPlaying={false} onSelect={()=>{}} onPlay={()=>{}}/></div> };
 export const Inspector: Story = { parameters: { layout: 'centered' }, render: () => <div className="h-[720px]"><TrackInspector track={sampleTracks[0]} saving={false} onSave={()=>{}} onReveal={()=>{}}/></div> };

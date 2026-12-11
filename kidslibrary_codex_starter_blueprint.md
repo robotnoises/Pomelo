@@ -29,7 +29,7 @@
   3. **Center Track Table:** Sortable columns (`#`, `Title`, `Artist`, `Album`, `Format`, `Time`) with animated equalizer bars on the currently playing row. Double-click plays immediately; Spacebar toggles Play/Pause when no input is focused.
   4. **Right Track Inspector (Read-Only by Default):**
      - **Default View Mode:** Displays cover art, title, artist, album, album artist, track number, audio format, duration, and canonical disk path as **clean read-only typography** (NO `<input>` boxes). Includes `Edit Info` and `Reveal in Finder` buttons.
-     - **Explicit Edit Mode:** Clicking `Edit Info` swaps the inspector into form inputs (`Title`, `Artist`, `Album Artist`, `Track #`, `Album`, tags, and cover art picker/replacer) with a live disk-path preview, `Cancel`, and `Save & Move`.
+     - **Explicit Edit Mode:** Clicking `Edit Info` swaps the inspector into form inputs (`Title`, `Artist`, `Album Artist`, `Track #`, `Album`, tags, and cover art picker/replacer) with a live disk-path preview, `Cancel`, and `Save`.
   5. **Bottom Transport Bar:** Now-playing thumbnail + title/artist, Previous / Play-Pause / Next buttons, scrubbable progress bar with elapsed/total time, and volume slider.
 
 ---

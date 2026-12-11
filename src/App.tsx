@@ -37,9 +37,17 @@ export default function App() {
     if (filter.type === 'recent' && Date.now() / 1000 - track.updatedAt >= 86400 * 7) return false;
     if (filter.type === 'unsorted' && track.artist.trim() && track.albumArtist.trim()) return false;
     if (filter.type === 'artist' && track.albumArtist !== filter.value) return false;
+    if (filter.type === 'album' && (track.albumArtist !== filter.albumArtist || track.album !== filter.album)) return false;
     if (filter.type === 'tag' && !track.tags.includes(filter.value)) return false;
     const haystack = `${track.title} ${track.artist} ${track.album} ${track.albumArtist} ${track.tags.join(' ')}`.toLowerCase();
     return haystack.includes(search.toLowerCase());
+  }).sort((a, b) => {
+    const artistOrder = a.albumArtist.localeCompare(b.albumArtist, undefined, { sensitivity: 'base' });
+    if (artistOrder) return artistOrder;
+    const albumOrder = a.album.localeCompare(b.album, undefined, { sensitivity: 'base' });
+    if (albumOrder) return albumOrder;
+    const trackOrder = (a.trackNum ?? Number.MAX_SAFE_INTEGER) - (b.trackNum ?? Number.MAX_SAFE_INTEGER);
+    return trackOrder || a.title.localeCompare(b.title, undefined, { sensitivity: 'base' });
   }), [tracks, filter, search]);
 
   const playTrack = (track: Track) => {
@@ -100,9 +108,9 @@ export default function App() {
   };
 
   const audioSrc = current && '__TAURI_INTERNALS__' in window ? convertFileSrc(current.filePath) : undefined;
-  const filterLabel = filter.type === 'all' ? 'All Tracks' : filter.type === 'recent' ? 'Recent Imports' : filter.type === 'unsorted' ? 'Unsorted Tracks' : filter.type === 'downloads' ? 'Downloads' : filter.value;
+  const filterLabel = filter.type === 'all' ? 'All Tracks' : filter.type === 'recent' ? 'Recent Imports' : filter.type === 'unsorted' ? 'Unsorted Tracks' : filter.type === 'downloads' ? 'Downloads' : filter.type === 'album' ? `${filter.albumArtist} / ${filter.album}` : filter.value;
   return <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
-    <Toolbar search={search} onSearch={setSearch} onAdd={() => setModalOpen(true)} onReveal={() => revealInFinder(selected?.filePath)} />
+    <Toolbar search={search} onSearch={setSearch} onAdd={() => setModalOpen(true)} />
     <main className="flex min-h-0 flex-1 overflow-hidden"><Sidebar tracks={tracks} filter={filter} activeDownloads={downloads.length} onFilter={setFilter}/>{filter.type === 'downloads' ? <DownloadsPane jobs={downloads}/> : <TrackTable tracks={filtered} filterLabel={filterLabel} selectedId={selectedId} playingId={playingId} isPlaying={playing} onSelect={(track) => setSelectedId(track.id)} onPlay={playTrack}/>}<TrackInspector track={selected} saving={saving} onSave={handleSave} onReveal={revealInFinder}/></main>
     <TransportBar track={current} playing={playing} elapsed={elapsed} volume={volume} onToggle={togglePlay} onPrev={() => stepTrack(-1)} onNext={() => stepTrack(1)} onSeek={(value) => { setElapsed(value); if (audioRef.current) audioRef.current.currentTime = value; }} onVolume={setVolume}/>
     <audio ref={audioRef} src={audioSrc} onTimeUpdate={(event) => setElapsed(event.currentTarget.currentTime)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => stepTrack(1)}/>
