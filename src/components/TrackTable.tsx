@@ -1,6 +1,5 @@
 import { Play } from 'lucide-react';
 import type { Track } from '../types';
-import { Badge } from './ui/badge';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
 import { cn } from '../lib/utils';
 
@@ -17,8 +16,8 @@ export function TrackTable({ tracks, selectedId, playingId, isPlaying, filterLab
         <TableHeader className="sticky top-0 z-10 bg-slate-800/95 backdrop-blur"><TableRow className="border-slate-800 hover:bg-transparent"><TableHead className="w-14">#</TableHead><TableHead>Title</TableHead><TableHead className="w-[21%]">Artist</TableHead><TableHead className="w-[23%]">Album</TableHead><TableHead className="w-28">Format</TableHead><TableHead className="w-20 text-right">Time</TableHead></TableRow></TableHeader>
         <TableBody>{tracks.map((track) => { const selectedRow = selectedId === track.id; const current = playingId === track.id; return <TableRow key={track.id} onClick={() => onSelect(track)} onDoubleClick={() => onPlay(track)} className={cn('cursor-default text-slate-400 hover:bg-slate-800/45', selectedRow && 'bg-blue-950/55 text-blue-100 hover:bg-blue-950/65')}>
           <TableCell className="font-mono text-[10px] text-slate-500">{current ? (isPlaying ? <span className="equalizer"><i/><i/><i/></span> : <Play className="h-3 w-3 fill-blue-400 text-blue-400"/>) : track.trackNum ? String(track.trackNum).padStart(2,'0') : '—'}</TableCell>
-          <TableCell><div className="flex min-w-0 items-center gap-2"><span className="truncate font-medium text-slate-100">{track.title}</span>{track.needsReview && <Badge variant="warning" className="shrink-0">Needs Review</Badge>}</div></TableCell>
-          <TableCell className="truncate">{track.artist}</TableCell><TableCell className="truncate">{track.album}</TableCell><TableCell><span className="rounded-md border border-slate-700 bg-slate-800 px-2 py-1 font-mono text-[9px] text-slate-400">{track.format}</span></TableCell><TableCell className="text-right font-mono text-[10px] text-slate-500">{time(track.durationSecs)}</TableCell>
+          <TableCell><span className="block truncate font-medium text-slate-100">{track.title}</span></TableCell>
+          <TableCell className="truncate">{track.artist || '—'}</TableCell><TableCell className="truncate">{track.album || '—'}</TableCell><TableCell><span className="rounded-md border border-slate-700 bg-slate-800 px-2 py-1 font-mono text-[9px] text-slate-400">{track.format}</span></TableCell><TableCell className="text-right font-mono text-[10px] text-slate-500">{time(track.durationSecs)}</TableCell>
         </TableRow>; })}</TableBody>
       </Table>
     </div>

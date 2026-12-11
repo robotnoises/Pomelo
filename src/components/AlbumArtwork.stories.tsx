@@ -6,4 +6,4 @@ type Story = StoryObj<typeof meta>;
 export const Frozen: Story = {};
 export const Moana: Story = { args: { album: 'Moana' } };
 export const DannyGo: Story = { args: { album: 'Kids Dance Party' } };
-export const NeedsReview: Story = { args: { album: 'Unsorted Downloads' } };
+export const Unsorted: Story = { args: { album: 'Unsorted Tracks' } };

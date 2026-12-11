@@ -9,20 +9,19 @@ export type Track = {
   durationSecs: number;
   format: string;
   tags: string[];
-  needsReview: boolean;
   updatedAt: number;
   coverDataUrl?: string | null;
 };
 
 export type TrackUpdate = Pick<
   Track,
-  'id' | 'title' | 'artist' | 'albumArtist' | 'album' | 'trackNum' | 'tags' | 'needsReview'
+  'id' | 'title' | 'artist' | 'albumArtist' | 'album' | 'trackNum' | 'tags'
 >;
 
 export type LibraryFilter =
   | { type: 'all' }
-  | { type: 'review' }
   | { type: 'recent' }
+  | { type: 'unsorted' }
   | { type: 'downloads' }
   | { type: 'artist'; value: string }
   | { type: 'tag'; value: string };

@@ -7,7 +7,7 @@ JukeJamz is a macOS desktop music player and organizer for downloaded music. It 
 - Three-pane desktop library with search, artist/tag filters, and a track inspector
 - Local playback controls and keyboard play/pause (`Space`)
 - Metadata editing for title, artist, album artist, album, and track number
-- App-level tags and a Needs Review workflow
+- App-level tags and an `Unsorted Tracks` intake folder for incomplete metadata
 - Automatic file organization: `<Album Artist>/<Album>/<01 - Title>.<ext>`
 - Local MP3, M4A, FLAC, WAV, OGG, and AAC imports
 - YouTube/URL audio import through a private, app-managed `yt-dlp` and FFmpeg runtime

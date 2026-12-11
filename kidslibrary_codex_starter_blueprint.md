@@ -25,11 +25,11 @@
 - **Aesthetic:** Refined, tactile macOS desktop utility with subtle vertical satin gradients, hairline top highlights, soft depth shadows, and a glossy cover-art bezel. Avoid heavy 1990s skeuomorphism or overly flat wireframes. Support macOS Light and Dark modes.
 - **3-Pane Layout + Bottom Transport Bar:**
   1. **Top Toolbar:** App title, `~/Music/KidsLibrary` path badge, instant search input (`title`, `artist`, `album`, `albumArtist`), primary `+ Add Music` button, and `Reveal in Finder` button (`open -R`).
-  2. **Left Sidebar:** Quick filters (`All Tracks`, `Needs Review` with amber count badge, `Recent Imports`), dynamic `Album Artists` filter list, and an M0 Pura readiness status card.
-  3. **Center Track Table:** Sortable columns (`#`, `Title`, `Artist`, `Album`, `Format`, `Time`). Displays inline `Needs Review` pill badges on unorganized tracks and animated equalizer bars on the currently playing row. Double-click plays immediately; Spacebar toggles Play/Pause when no input is focused.
+  2. **Left Sidebar:** Quick filters (`All Tracks`, `Recent Imports`, and temporary active `Downloads`), plus a dynamic `Album Artists` filter list.
+  3. **Center Track Table:** Sortable columns (`#`, `Title`, `Artist`, `Album`, `Format`, `Time`) with animated equalizer bars on the currently playing row. Double-click plays immediately; Spacebar toggles Play/Pause when no input is focused.
   4. **Right Track Inspector (Read-Only by Default):**
      - **Default View Mode:** Displays cover art, title, artist, album, album artist, track number, audio format, duration, and canonical disk path as **clean read-only typography** (NO `<input>` boxes). Includes `Edit Info` and `Reveal in Finder` buttons.
-     - **Explicit Edit Mode:** Clicking `Edit Info` swaps the inspector into form inputs (`Title`, `Artist`, `Album Artist`, `Track #`, `Album`, `Needs Review` checkbox, cover art picker/replacer) with a live disk-path preview, `Cancel`, and `Save & Move`.
+     - **Explicit Edit Mode:** Clicking `Edit Info` swaps the inspector into form inputs (`Title`, `Artist`, `Album Artist`, `Track #`, `Album`, tags, and cover art picker/replacer) with a live disk-path preview, `Cancel`, and `Save & Move`.
   5. **Bottom Transport Bar:** Now-playing thumbnail + title/artist, Previous / Play-Pause / Next buttons, scrubbable progress bar with elapsed/total time, and volume slider.
 
 ---
@@ -110,12 +110,11 @@ CREATE TABLE IF NOT EXISTS tracks (
     track_num INTEGER,
     duration_secs INTEGER,
     format TEXT NOT NULL,
-    needs_review INTEGER NOT NULL DEFAULT 0,
+    tags_json TEXT NOT NULL DEFAULT '[]',
     updated_at INTEGER NOT NULL DEFAULT (unixepoch())
 );
 CREATE INDEX IF NOT EXISTS idx_tracks_album_artist ON tracks(album_artist);
 CREATE INDEX IF NOT EXISTS idx_tracks_album ON tracks(album);
-CREATE INDEX IF NOT EXISTS idx_tracks_review ON tracks(needs_review);
 ```
 
 ### Core Backend Rules (`library.rs` & `ingest.rs`)
@@ -127,8 +126,9 @@ CREATE INDEX IF NOT EXISTS idx_tracks_review ON tracks(needs_review);
 2. **Cover Art Normalization:**
    - Resize any embedded cover or downloaded thumbnail via `image::load_from_memory(bytes)?.thumbnail(500, 500)` and encode as `ImageFormat::Jpeg`.
    - Embed as `PictureType::CoverFront` using `lofty`, and write `<album_dir>/cover.jpg` if not already present.
-3. **Messy Title Detection (`needs_review`):**
-   - Flag `needs_review = true` on URL imports if `album` is empty/`"Unsorted Downloads"` or if `title` contains noisy YouTube markers (`official video`, `official audio`, `lyrics`, `lyric video`, `hd`, `4k`, `remastered`, `sped up`, `slowed`).
+3. **Unsorted Track Routing:**
+   - Imported tracks must contain both `Artist` and `Album Artist` metadata to be organized automatically.
+   - If either value is missing, place the track under `~/Music/JukeJamz/Unsorted Tracks/Unsorted Tracks/` until it is edited.
 4. **Finder Integration:**
    - `reveal_in_finder(target_path)` executes `Command::new("open").arg("-R").arg(target_path)`.
 

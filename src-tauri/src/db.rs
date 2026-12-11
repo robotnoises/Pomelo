@@ -15,7 +15,6 @@ pub struct Track {
     pub duration_secs: u64,
     pub format: String,
     pub tags: Vec<String>,
-    pub needs_review: bool,
     pub updated_at: i64,
     pub cover_data_url: Option<String>,
 }
@@ -30,7 +29,6 @@ pub struct TrackUpdate {
     pub album: String,
     pub track_num: Option<u32>,
     pub tags: Vec<String>,
-    pub needs_review: bool,
 }
 
 pub fn init(path: &Path) -> Result<Connection, String> {
@@ -49,26 +47,33 @@ pub fn init(path: &Path) -> Result<Connection, String> {
            duration_secs INTEGER NOT NULL DEFAULT 0,
            format TEXT NOT NULL,
            tags_json TEXT NOT NULL DEFAULT '[]',
-           needs_review INTEGER NOT NULL DEFAULT 0,
            updated_at INTEGER NOT NULL DEFAULT (unixepoch())
          );
-         CREATE INDEX IF NOT EXISTS idx_tracks_album_artist ON tracks(album_artist);
-         CREATE INDEX IF NOT EXISTS idx_tracks_review ON tracks(needs_review);"
+         CREATE INDEX IF NOT EXISTS idx_tracks_album_artist ON tracks(album_artist);"
     ).map_err(|e| e.to_string())?;
+    let has_needs_review = {
+        let mut statement = conn.prepare("PRAGMA table_info(tracks)").map_err(|e| e.to_string())?;
+        let columns = statement.query_map([], |row| row.get::<_, String>(1)).map_err(|e| e.to_string())?;
+        let found = columns.filter_map(Result::ok).any(|column| column == "needs_review");
+        found
+    };
+    if has_needs_review {
+        conn.execute_batch("DROP INDEX IF EXISTS idx_tracks_review; ALTER TABLE tracks DROP COLUMN needs_review;").map_err(|e| e.to_string())?;
+    }
     Ok(conn)
 }
 
 pub fn list(conn: &Connection) -> Result<Vec<Track>, String> {
-    let mut statement = conn.prepare("SELECT id,file_path,title,artist,album_artist,album,track_num,duration_secs,format,tags_json,needs_review,updated_at FROM tracks ORDER BY album_artist COLLATE NOCASE, album COLLATE NOCASE, COALESCE(track_num,9999), title COLLATE NOCASE").map_err(|e| e.to_string())?;
+    let mut statement = conn.prepare("SELECT id,file_path,title,artist,album_artist,album,track_num,duration_secs,format,tags_json,updated_at FROM tracks ORDER BY album_artist COLLATE NOCASE, album COLLATE NOCASE, COALESCE(track_num,9999), title COLLATE NOCASE").map_err(|e| e.to_string())?;
     let rows = statement.query_map([], |row| {
         let tags_json: String = row.get(9)?;
-        Ok(Track { id: row.get(0)?, file_path: row.get(1)?, title: row.get(2)?, artist: row.get(3)?, album_artist: row.get(4)?, album: row.get(5)?, track_num: row.get(6)?, duration_secs: row.get(7)?, format: row.get(8)?, tags: serde_json::from_str(&tags_json).unwrap_or_default(), needs_review: row.get::<_, i64>(10)? != 0, updated_at: row.get(11)?, cover_data_url: None })
+        Ok(Track { id: row.get(0)?, file_path: row.get(1)?, title: row.get(2)?, artist: row.get(3)?, album_artist: row.get(4)?, album: row.get(5)?, track_num: row.get(6)?, duration_secs: row.get(7)?, format: row.get(8)?, tags: serde_json::from_str(&tags_json).unwrap_or_default(), updated_at: row.get(10)?, cover_data_url: None })
     }).map_err(|e| e.to_string())?;
     rows.collect::<Result<Vec<_>, _>>().map_err(|e| e.to_string())
 }
 
 pub fn upsert(conn: &Connection, track: &Track) -> Result<(), String> {
-    conn.execute("INSERT INTO tracks (file_path,title,artist,album_artist,album,track_num,duration_secs,format,tags_json,needs_review,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,unixepoch()) ON CONFLICT(file_path) DO UPDATE SET title=excluded.title,artist=excluded.artist,album_artist=excluded.album_artist,album=excluded.album,track_num=excluded.track_num,duration_secs=excluded.duration_secs,format=excluded.format,needs_review=excluded.needs_review", params![track.file_path, track.title, track.artist, track.album_artist, track.album, track.track_num, track.duration_secs, track.format, serde_json::to_string(&track.tags).unwrap_or_else(|_| "[]".into()), track.needs_review as i32]).map_err(|e| e.to_string())?;
+    conn.execute("INSERT INTO tracks (file_path,title,artist,album_artist,album,track_num,duration_secs,format,tags_json,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,unixepoch()) ON CONFLICT(file_path) DO UPDATE SET title=excluded.title,artist=excluded.artist,album_artist=excluded.album_artist,album=excluded.album,track_num=excluded.track_num,duration_secs=excluded.duration_secs,format=excluded.format", params![track.file_path, track.title, track.artist, track.album_artist, track.album, track.track_num, track.duration_secs, track.format, serde_json::to_string(&track.tags).unwrap_or_else(|_| "[]".into())]).map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -77,7 +82,7 @@ pub fn by_id(conn: &Connection, id: i64) -> Result<Track, String> {
 }
 
 pub fn apply_update(conn: &Connection, track: &Track) -> Result<(), String> {
-    conn.execute("UPDATE tracks SET file_path=?1,title=?2,artist=?3,album_artist=?4,album=?5,track_num=?6,tags_json=?7,needs_review=?8,updated_at=unixepoch() WHERE id=?9", params![track.file_path,track.title,track.artist,track.album_artist,track.album,track.track_num,serde_json::to_string(&track.tags).unwrap_or_else(|_| "[]".into()),track.needs_review as i32,track.id]).map_err(|e| e.to_string())?;
+    conn.execute("UPDATE tracks SET file_path=?1,title=?2,artist=?3,album_artist=?4,album=?5,track_num=?6,tags_json=?7,updated_at=unixepoch() WHERE id=?8", params![track.file_path,track.title,track.artist,track.album_artist,track.album,track.track_num,serde_json::to_string(&track.tags).unwrap_or_else(|_| "[]".into()),track.id]).map_err(|e| e.to_string())?;
     Ok(())
 }
 

@@ -34,8 +34,8 @@ export default function App() {
   const selected = tracks.find((track) => track.id === selectedId) ?? null;
   const current = tracks.find((track) => track.id === playingId) ?? null;
   const filtered = useMemo(() => tracks.filter((track) => {
-    if (filter.type === 'review' && !track.needsReview) return false;
     if (filter.type === 'recent' && Date.now() / 1000 - track.updatedAt >= 86400 * 7) return false;
+    if (filter.type === 'unsorted' && track.artist.trim() && track.albumArtist.trim()) return false;
     if (filter.type === 'artist' && track.albumArtist !== filter.value) return false;
     if (filter.type === 'tag' && !track.tags.includes(filter.value)) return false;
     const haystack = `${track.title} ${track.artist} ${track.album} ${track.albumArtist} ${track.tags.join(' ')}`.toLowerCase();
@@ -82,7 +82,7 @@ export default function App() {
     try {
       const items = await ingestUrl(url);
       setTracks(items);
-      setToast('Download complete — check Needs Review');
+      setToast('Download complete — added to Unsorted Tracks');
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'Download failed');
     } finally {
@@ -100,7 +100,7 @@ export default function App() {
   };
 
   const audioSrc = current && '__TAURI_INTERNALS__' in window ? convertFileSrc(current.filePath) : undefined;
-  const filterLabel = filter.type === 'all' ? 'All Tracks' : filter.type === 'review' ? 'Needs Review' : filter.type === 'recent' ? 'Recent Imports' : filter.type === 'downloads' ? 'Downloads' : filter.value;
+  const filterLabel = filter.type === 'all' ? 'All Tracks' : filter.type === 'recent' ? 'Recent Imports' : filter.type === 'unsorted' ? 'Unsorted Tracks' : filter.type === 'downloads' ? 'Downloads' : filter.value;
   return <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
     <Toolbar search={search} onSearch={setSearch} onAdd={() => setModalOpen(true)} onReveal={() => revealInFinder(selected?.filePath)} />
     <main className="flex min-h-0 flex-1 overflow-hidden"><Sidebar tracks={tracks} filter={filter} activeDownloads={downloads.length} onFilter={setFilter}/>{filter.type === 'downloads' ? <DownloadsPane jobs={downloads}/> : <TrackTable tracks={filtered} filterLabel={filterLabel} selectedId={selectedId} playingId={playingId} isPlaying={playing} onSelect={(track) => setSelectedId(track.id)} onPlay={playTrack}/>}<TrackInspector track={selected} saving={saving} onSave={handleSave} onReveal={revealInFinder}/></main>

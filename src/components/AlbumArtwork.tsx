@@ -6,11 +6,11 @@ const themes: Record<string, { from: string; to: string; accent: string; label: 
   'Kids Dance Party': { from: '#ea580c', to: '#facc15', accent: '#fef9c3', label: 'DANNY GO!', sub: 'KIDS DANCE' },
   'My Neighbor Totoro': { from: '#15803d', to: '#4ade80', accent: '#dcfce7', label: 'TOTORO', sub: 'GHIBLI' },
   'Kidz Bop 2025': { from: '#7c3aed', to: '#ec4899', accent: '#fce7f3', label: 'KIDZ BOP', sub: '2025' },
-  'Unsorted Downloads': { from: '#475569', to: '#1e293b', accent: '#fbbf24', label: 'YT RIP', sub: 'NEEDS TAGS' },
+  'Unsorted Tracks': { from: '#475569', to: '#1e293b', accent: '#cbd5e1', label: 'UNSORTED', sub: 'JUKEJAMZ' },
 };
 
 export function AlbumArtwork({ album, className }: { album: string; className?: string }) {
-  const theme = themes[album] ?? themes['Unsorted Downloads'];
+  const theme = themes[album] ?? themes['Unsorted Tracks'];
   return <div className={cn('cover-bezel relative overflow-hidden rounded-xl border border-slate-600', className)} style={{ background: `linear-gradient(135deg, ${theme.from}, ${theme.to})` }}>
     <span className="absolute -right-[8%] top-[4%] h-[42%] w-[42%] rounded-full" style={{ background: theme.accent, opacity: .22 }}/>
     <span className="absolute -bottom-[12%] -left-[8%] h-[52%] w-[52%] rounded-full" style={{ background: theme.accent, opacity: .14 }}/>

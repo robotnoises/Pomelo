@@ -15,6 +15,7 @@ pub fn library_root() -> Result<PathBuf, String> {
 
 pub fn scan(conn: &Connection) -> Result<Vec<Track>, String> {
     let root = library_root()?;
+    migrate_legacy_unsorted(&root)?;
     for entry in WalkDir::new(&root).into_iter().filter_map(Result::ok).filter(|entry| entry.file_type().is_file()) {
         let path = entry.path();
         if is_audio(path) {
@@ -30,10 +31,11 @@ pub fn scan(conn: &Connection) -> Result<Vec<Track>, String> {
 pub fn inspect(path: &Path) -> Result<Track, String> {
     let extension = path.extension().and_then(|value| value.to_str()).unwrap_or("audio").to_lowercase();
     let stem = path.file_stem().and_then(|value| value.to_str()).unwrap_or("Untitled");
+    let is_unsorted = path.components().any(|component| component.as_os_str() == "Unsorted Tracks");
     let mut title = stem.trim_start_matches(|c: char| c.is_ascii_digit() || c == ' ' || c == '-').to_string();
-    let mut artist = "Unknown Artist".to_string();
-    let mut album_artist = path.parent().and_then(Path::parent).and_then(Path::file_name).and_then(|value| value.to_str()).unwrap_or("Unknown Artist").to_string();
-    let mut album = path.parent().and_then(Path::file_name).and_then(|value| value.to_str()).unwrap_or("Unknown Album").to_string();
+    let mut artist = if is_unsorted { String::new() } else { "Unknown Artist".to_string() };
+    let mut album_artist = if is_unsorted { String::new() } else { path.parent().and_then(Path::parent).and_then(Path::file_name).and_then(|value| value.to_str()).unwrap_or("Unknown Artist").to_string() };
+    let mut album = if is_unsorted { "Unsorted Tracks".to_string() } else { path.parent().and_then(Path::file_name).and_then(|value| value.to_str()).unwrap_or("Unknown Album").to_string() };
     let mut track_num = None;
     let mut duration_secs = 0;
 
@@ -42,15 +44,13 @@ pub fn inspect(path: &Path) -> Result<Track, String> {
         if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
             title = tag.title().map(|value| value.to_string()).filter(|value| !value.is_empty()).unwrap_or(title);
             artist = tag.artist().map(|value| value.to_string()).filter(|value| !value.is_empty()).unwrap_or(artist);
-            album = tag.album().map(|value| value.to_string()).filter(|value| !value.is_empty()).unwrap_or(album);
+            if !is_unsorted { album = tag.album().map(|value| value.to_string()).filter(|value| !value.is_empty()).unwrap_or(album); }
             album_artist = tag.get_string(&ItemKey::AlbumArtist).filter(|value| !value.is_empty()).unwrap_or(&album_artist).to_string();
             track_num = tag.track();
         }
     }
-    let noisy = ["official video", "official audio", "lyrics", "lyric video", " 4k", " hd", "sped up", "slowed"].iter().any(|needle| title.to_lowercase().contains(needle));
-    let unsorted = album == "Unsorted Downloads" || album_artist == "Unsorted Downloads";
     let updated_at = fs::metadata(path).ok().and_then(|meta| meta.modified().ok()).and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map(|duration| duration.as_secs() as i64).unwrap_or_else(now);
-    Ok(Track { id: 0, file_path: path.to_string_lossy().into_owned(), title, artist, album_artist, album, track_num, duration_secs, format: extension.to_uppercase(), tags: vec![], needs_review: noisy || unsorted, updated_at, cover_data_url: None })
+    Ok(Track { id: 0, file_path: path.to_string_lossy().into_owned(), title, artist, album_artist, album, track_num, duration_secs, format: extension.to_uppercase(), tags: vec![], updated_at, cover_data_url: None })
 }
 
 pub fn update_and_organize(conn: &Connection, update: TrackUpdate) -> Result<Track, String> {
@@ -63,9 +63,8 @@ pub fn update_and_organize(conn: &Connection, update: TrackUpdate) -> Result<Tra
     track.album = update.album;
     track.track_num = update.track_num;
     track.tags = update.tags;
-    track.needs_review = update.needs_review;
     let extension = old_path.extension().and_then(|value| value.to_str()).unwrap_or("mp3");
-    let new_path = canonical_path(&track, extension)?;
+    let new_path = if has_required_credits(&track.artist, &track.album_artist) { canonical_path(&track, extension)? } else { unsorted_path(&track, extension)? };
     if new_path != old_path {
         if let Some(parent) = new_path.parent() { fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
         if new_path.exists() { return Err(format!("A file already exists at {}", new_path.display())); }
@@ -79,17 +78,60 @@ pub fn update_and_organize(conn: &Connection, update: TrackUpdate) -> Result<Tra
 }
 
 pub fn import_files(conn: &Connection, paths: Vec<String>) -> Result<Vec<Track>, String> {
-    let staging = library_root()?.join("Unsorted Downloads").join("Unsorted Downloads");
-    fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
     for raw in paths {
         let source = PathBuf::from(raw);
         if source.is_file() && is_audio(&source) {
-            let name = source.file_name().ok_or("Invalid file name")?;
-            let destination = unique_path(&staging.join(name));
-            fs::copy(&source, destination).map_err(|e| e.to_string())?;
+            place_imported_file(&source, false)?;
         }
     }
     scan(conn)
+}
+
+pub fn place_downloaded_file(source: &Path) -> Result<PathBuf, String> {
+    place_imported_file(source, true)
+}
+
+fn place_imported_file(source: &Path, move_source: bool) -> Result<PathBuf, String> {
+    let destination = if has_artist_and_album_artist(source) {
+        let track = inspect(source)?;
+        let extension = source.extension().and_then(|value| value.to_str()).unwrap_or("mp3");
+        unique_path(&canonical_path(&track, extension)?)
+    } else {
+        let folder = library_root()?.join("Unsorted Tracks").join("Unsorted Tracks");
+        fs::create_dir_all(&folder).map_err(|error| error.to_string())?;
+        unique_path(&folder.join(source.file_name().ok_or("Invalid file name")?))
+    };
+    if let Some(parent) = destination.parent() { fs::create_dir_all(parent).map_err(|error| error.to_string())?; }
+    if move_source { fs::rename(source, &destination).map_err(|error| error.to_string())?; }
+    else { fs::copy(source, &destination).map_err(|error| error.to_string())?; }
+    Ok(destination)
+}
+
+fn has_required_credits(artist: &str, album_artist: &str) -> bool {
+    !artist.trim().is_empty() && !album_artist.trim().is_empty()
+}
+
+fn has_artist_and_album_artist(path: &Path) -> bool {
+    let Ok(tagged) = Probe::open(path).and_then(|probe| probe.read()) else { return false; };
+    let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) else { return false; };
+    let has_artist = tag.artist().is_some_and(|value| !value.trim().is_empty());
+    let has_album_artist = tag.get_string(&ItemKey::AlbumArtist).is_some_and(|value| !value.trim().is_empty());
+    has_artist && has_album_artist
+}
+
+fn migrate_legacy_unsorted(root: &Path) -> Result<(), String> {
+    let legacy = root.join("Unsorted Downloads");
+    if !legacy.exists() { return Ok(()); }
+    let destination = root.join("Unsorted Tracks").join("Unsorted Tracks");
+    fs::create_dir_all(&destination).map_err(|error| error.to_string())?;
+    for entry in WalkDir::new(&legacy).into_iter().filter_map(Result::ok).filter(|entry| entry.file_type().is_file()) {
+        if is_audio(entry.path()) {
+            let target = unique_path(&destination.join(entry.file_name()));
+            fs::rename(entry.path(), target).map_err(|error| error.to_string())?;
+        }
+    }
+    fs::remove_dir_all(legacy).map_err(|error| error.to_string())?;
+    Ok(())
 }
 
 fn write_tags(path: &Path, update: &TrackUpdate) -> Result<(), String> {
@@ -105,6 +147,11 @@ fn write_tags(path: &Path, update: &TrackUpdate) -> Result<(), String> {
     if let Some(number) = update.track_num { tag.set_track(number); } else { tag.remove_key(&ItemKey::TrackNumber); }
     tag.insert_text(ItemKey::AlbumArtist, update.album_artist.clone());
     tag.save_to_path(path, WriteOptions::new()).map_err(|e| e.to_string())
+}
+
+fn unsorted_path(track: &Track, extension: &str) -> Result<PathBuf, String> {
+    let prefix = track.track_num.map(|number| format!("{:02} - ", number)).unwrap_or_default();
+    Ok(library_root()?.join("Unsorted Tracks").join("Unsorted Tracks").join(format!("{}{}.{}", prefix, sanitize(&track.title, "Untitled"), extension.to_lowercase())))
 }
 
 fn canonical_path(track: &Track, extension: &str) -> Result<PathBuf, String> {
