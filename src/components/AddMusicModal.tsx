@@ -1,16 +1,15 @@
-import { Download, FileAudio, Link, X } from 'lucide-react';
+import { Download, FileAudio } from 'lucide-react';
 import { useState } from 'react';
+import { Button } from './ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
+import { Input } from './ui/input';
 
-type Props = { busy: boolean; onClose: () => void; onUrl: (url: string) => void; onLocal: () => void };
-
-export function AddMusicModal({ busy, onClose, onUrl, onLocal }: Props) {
+type Props = { open: boolean; busy: boolean; onOpenChange: (open: boolean) => void; onUrl: (url: string) => void; onLocal: () => void };
+export function AddMusicModal({ open, busy, onOpenChange, onUrl, onLocal }: Props) {
   const [url, setUrl] = useState('');
-  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-    <div className="modal">
-      <div className="modal-header"><div><span className="eyebrow">Add to library</span><h2>Bring in some music</h2></div><button className="icon-button" onClick={onClose}><X size={18}/></button></div>
-      <div className="source-card featured"><div className="source-icon"><Link size={20}/></div><div><h3>Rip from a link</h3><p>Paste a YouTube URL. JukeJamz will fetch the audio as an MP3 and flag messy metadata for review.</p></div><div className="url-row"><input autoFocus value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://youtube.com/watch?v=…" onKeyDown={(event) => event.key === 'Enter' && !busy && onUrl(url)} /><button className="button primary" disabled={busy} onClick={() => onUrl(url)}><Download size={15}/>{busy ? 'Preparing…' : 'Fetch MP3'}</button></div><p className="runtime-note">On first use, JukeJamz securely downloads and verifies its private yt-dlp and FFmpeg runtime (about 50 MB). No Homebrew setup is required.</p></div>
-      <button className="source-card local-source" disabled={busy} onClick={onLocal}><div className="source-icon"><FileAudio size={20}/></div><div><h3>Import downloaded music</h3><p>Select MP3, M4A, FLAC, WAV, OGG, or AAC files from your Mac.</p></div><span>Choose files</span></button>
-      <p className="legal-note">Only download audio you have permission to use.</p>
-    </div>
-  </div>;
+  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent><DialogHeader><DialogTitle>Add Music to JukeJamz</DialogTitle><DialogDescription>Download from a URL or import audio already on your Mac.</DialogDescription></DialogHeader><div className="space-y-4 p-5">
+    <div><label className="mb-2 block text-xs font-medium text-slate-300">Paste YouTube, SoundCloud, or Bandcamp URL</label><div className="flex gap-2"><Input autoFocus value={url} onChange={(event) => setUrl(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && !busy && onUrl(url)} placeholder="https://www.youtube.com/watch?v=..."/><Button variant="primary" disabled={busy} onClick={() => onUrl(url)}><Download/>{busy ? 'Preparing...' : 'Fetch MP3'}</Button></div><p className="mt-2 text-[10px] leading-relaxed text-slate-500">First use downloads and verifies JukeJamz’s private yt-dlp and FFmpeg runtime. No Homebrew setup is required.</p></div>
+    <div className="border-t border-slate-800 pt-4"><div className="mb-2 text-xs font-medium text-slate-300">Or import local files</div><button disabled={busy} onClick={onLocal} className="flex w-full flex-col items-center gap-2 rounded-xl border-2 border-dashed border-slate-700 px-4 py-6 text-xs text-slate-400 transition-colors hover:border-blue-500 hover:text-blue-400 disabled:opacity-50"><FileAudio className="h-5 w-5"/><span className="font-medium">Choose MP3, M4A, FLAC, WAV, OGG, or AAC files</span><span className="text-[10px] text-slate-500">Tags are preserved and artwork is normalized</span></button></div>
+    <p className="text-[10px] text-slate-600">Only download audio you have permission to use.</p>
+  </div></DialogContent></Dialog>;
 }

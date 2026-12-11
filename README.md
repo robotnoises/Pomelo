@@ -31,10 +31,19 @@ npm run tauri:dev
 
 The web-only UI preview can be opened with `npm run dev`. It uses sample tracks because filesystem and audio import features require Tauri.
 
+The reusable shadcn-style component library and composed application screens are available in Storybook:
+
+```bash
+npm run storybook
+```
+
+Component primitives live in `src/components/ui`, with stories colocated alongside them. Full application and pane stories live in `src/stories/JukeJamz.stories.tsx`.
+
 ## Verify
 
 ```bash
 npm run build
+npm run build-storybook
 cd src-tauri && cargo check
 ```
 

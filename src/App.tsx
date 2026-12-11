@@ -24,7 +24,7 @@ export default function App() {
   const [toast, setToast] = useState('');
   const audioRef = useRef<HTMLAudioElement>(null);
 
-  useEffect(() => { listTracks().then((items) => { setTracks(items); setSelectedId(items[0]?.id ?? null); }); }, []);
+  useEffect(() => { listTracks().then((items) => { setTracks(items); const initial = items.find((track) => track.id === 1) ?? items[0]; setSelectedId(initial?.id ?? null); setPlayingId(initial?.id ?? null); }); }, []);
   useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 3000); return () => clearTimeout(timer); }, [toast]);
   useEffect(() => { if (audioRef.current) audioRef.current.volume = volume; }, [volume]);
 
@@ -83,13 +83,12 @@ export default function App() {
   };
 
   const audioSrc = current && '__TAURI_INTERNALS__' in window ? convertFileSrc(current.filePath) : undefined;
-  return <div className="app-shell">
-    <div className="window-frame">
-      <Toolbar search={search} onSearch={setSearch} onAdd={() => setModalOpen(true)} onReveal={() => revealInFinder(selected?.filePath)} />
-      <main className="workspace"><Sidebar tracks={tracks} filter={filter} onFilter={setFilter}/><TrackTable tracks={filtered} selectedId={selectedId} playingId={playingId} isPlaying={playing} onSelect={(track) => setSelectedId(track.id)} onPlay={playTrack}/><TrackInspector track={selected} saving={saving} onSave={handleSave} onReveal={revealInFinder}/></main>
-      <TransportBar track={current} playing={playing} elapsed={elapsed} volume={volume} onToggle={togglePlay} onPrev={() => stepTrack(-1)} onNext={() => stepTrack(1)} onSeek={(value) => { setElapsed(value); if (audioRef.current) audioRef.current.currentTime = value; }} onVolume={setVolume}/>
-      <audio ref={audioRef} src={audioSrc} onTimeUpdate={(event) => setElapsed(event.currentTarget.currentTime)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => stepTrack(1)}/>
-    </div>
-    {modalOpen && <AddMusicModal busy={busy} onClose={() => setModalOpen(false)} onUrl={handleUrl} onLocal={handleLocal}/>} {toast && <div className="toast">{toast}</div>}
+  const filterLabel = filter.type === 'all' ? 'All Tracks' : filter.type === 'review' ? 'Needs Review' : filter.type === 'recent' ? 'Recent Imports' : filter.value;
+  return <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
+    <Toolbar search={search} onSearch={setSearch} onAdd={() => setModalOpen(true)} onReveal={() => revealInFinder(selected?.filePath)} />
+    <main className="flex min-h-0 flex-1 overflow-hidden"><Sidebar tracks={tracks} filter={filter} onFilter={setFilter}/><TrackTable tracks={filtered} filterLabel={filterLabel} selectedId={selectedId} playingId={playingId} isPlaying={playing} onSelect={(track) => setSelectedId(track.id)} onPlay={playTrack}/><TrackInspector track={selected} saving={saving} onSave={handleSave} onReveal={revealInFinder}/></main>
+    <TransportBar track={current} playing={playing} elapsed={elapsed} volume={volume} onToggle={togglePlay} onPrev={() => stepTrack(-1)} onNext={() => stepTrack(1)} onSeek={(value) => { setElapsed(value); if (audioRef.current) audioRef.current.currentTime = value; }} onVolume={setVolume}/>
+    <audio ref={audioRef} src={audioSrc} onTimeUpdate={(event) => setElapsed(event.currentTarget.currentTime)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => stepTrack(1)}/>
+    <AddMusicModal open={modalOpen} busy={busy} onOpenChange={setModalOpen} onUrl={handleUrl} onLocal={handleLocal}/>{toast && <div className="fixed bottom-24 left-1/2 z-[60] -translate-x-1/2 rounded-xl border border-slate-700 bg-slate-950/95 px-4 py-2 text-xs font-medium text-slate-100 shadow-xl">{toast}</div>}
   </div>;
 }
