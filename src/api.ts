@@ -26,9 +26,28 @@ export async function saveTrack(update: TrackUpdate): Promise<Track> {
   return invoke<Track>('save_track_tags', { update });
 }
 
+export async function deleteTrack(trackId: number): Promise<Track[]> {
+  if (!isTauri()) {
+    browserTracks = browserTracks.filter((track) => track.id !== trackId);
+    return structuredClone(browserTracks);
+  }
+  return invoke<Track[]>('delete_track', { trackId });
+}
+
 export async function revealInFinder(path?: string): Promise<void> {
   if (!isTauri()) return;
   await invoke('reveal_in_finder', { targetPath: path ?? null });
+}
+
+export async function chooseAlbumCover(trackId: number): Promise<Track[] | null> {
+  if (!isTauri()) return null;
+  const selected = await open({
+    multiple: false,
+    directory: false,
+    filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tiff'] }],
+  });
+  if (!selected || Array.isArray(selected)) return null;
+  return invoke<Track[]>('replace_album_cover', { trackId, imagePath: selected });
 }
 
 export async function importLocalMusic(): Promise<Track[]> {

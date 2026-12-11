@@ -1,7 +1,9 @@
 use crate::db::{self, Track, TrackUpdate};
-use lofty::{config::WriteOptions, prelude::*, probe::Probe, tag::{ItemKey, Tag}};
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use image::{codecs::jpeg::JpegEncoder, imageops::FilterType};
+use lofty::{config::WriteOptions, picture::{MimeType, Picture, PictureType}, prelude::*, probe::Probe, tag::{ItemKey, Tag}};
 use rusqlite::Connection;
-use std::{fs, path::{Path, PathBuf}, time::{SystemTime, UNIX_EPOCH}};
+use std::{collections::HashMap, fs, path::{Path, PathBuf}, time::{SystemTime, UNIX_EPOCH}};
 use walkdir::WalkDir;
 
 const AUDIO_EXTENSIONS: &[&str] = &["mp3", "m4a", "flac", "wav", "ogg", "aac"];
@@ -25,7 +27,13 @@ pub fn scan(conn: &Connection) -> Result<Vec<Track>, String> {
         }
     }
     db::remove_missing(conn)?;
-    db::list(conn)
+    list_with_covers(conn)
+}
+
+pub fn list_with_covers(conn: &Connection) -> Result<Vec<Track>, String> {
+    let mut tracks = db::list(conn)?;
+    hydrate_cover_data_urls(&mut tracks);
+    Ok(tracks)
 }
 
 pub fn inspect(path: &Path) -> Result<Track, String> {
@@ -74,7 +82,55 @@ pub fn update_and_organize(conn: &Connection, update: TrackUpdate) -> Result<Tra
     track.file_path = new_path.to_string_lossy().into_owned();
     track.updated_at = now();
     db::apply_update(conn, &track)?;
-    db::by_id(conn, track.id)
+    ensure_cover_jpg(&new_path);
+    let mut updated = db::by_id(conn, track.id)?;
+    hydrate_cover_data_urls(std::slice::from_mut(&mut updated));
+    Ok(updated)
+}
+
+pub fn delete_track(conn: &Connection, track_id: i64) -> Result<Vec<Track>, String> {
+    let track = db::by_id(conn, track_id)?;
+    let path = PathBuf::from(&track.file_path);
+    let root = library_root()?.canonicalize().map_err(|error| error.to_string())?;
+    let managed_path = if path.exists() { path.canonicalize().map_err(|error| error.to_string())? } else { path };
+    if !managed_path.starts_with(&root) { return Err("Refusing to delete a file outside the JukeJamz library".into()); }
+
+    if managed_path.exists() { fs::remove_file(&managed_path).map_err(|error| format!("Could not delete track: {error}"))?; }
+
+    db::delete(conn, track_id)?;
+    if let Some(album_dir) = managed_path.parent() {
+        let has_audio = fs::read_dir(album_dir).ok().is_some_and(|entries| entries.filter_map(Result::ok).any(|entry| entry.path().is_file() && is_audio(&entry.path())));
+        if !has_audio { let _ = fs::remove_file(album_dir.join("cover.jpg")); }
+        cleanup_empty_parents(Some(album_dir));
+    }
+    list_with_covers(conn)
+}
+
+pub fn replace_album_cover(conn: &Connection, track_id: i64, image_path: String) -> Result<Vec<Track>, String> {
+    let track = db::by_id(conn, track_id)?;
+    let track_path = PathBuf::from(&track.file_path);
+    let album_dir = track_path.parent().ok_or("Track has no album folder")?.to_path_buf();
+    let jpeg = normalize_cover_to_jpeg(Path::new(&image_path))?;
+    let organized_album = has_required_credits(&track.artist, &track.album_artist) && track.album != "Unsorted Tracks";
+
+    let targets = if organized_album {
+        fs::read_dir(&album_dir)
+            .map_err(|error| error.to_string())?
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .filter(|path| path.is_file() && is_audio(path))
+            .collect::<Vec<_>>()
+    } else {
+        vec![track_path]
+    };
+
+    if organized_album {
+        fs::write(album_dir.join("cover.jpg"), &jpeg).map_err(|error| error.to_string())?;
+    }
+    for target in targets {
+        embed_cover(&target, &jpeg)?;
+    }
+    scan(conn)
 }
 
 pub fn import_files(conn: &Connection, paths: Vec<String>) -> Result<Vec<Track>, String> {
@@ -166,5 +222,69 @@ fn sanitize(value: &str, fallback: &str) -> String {
 fn is_audio(path: &Path) -> bool { path.extension().and_then(|value| value.to_str()).map(|ext| AUDIO_EXTENSIONS.contains(&ext.to_lowercase().as_str())).unwrap_or(false) }
 fn unique_path(path: &Path) -> PathBuf { if !path.exists() { return path.to_path_buf(); } let parent = path.parent().unwrap_or(Path::new(".")); let stem = path.file_stem().and_then(|v| v.to_str()).unwrap_or("track"); let ext = path.extension().and_then(|v| v.to_str()).unwrap_or("mp3"); for n in 2..1000 { let candidate = parent.join(format!("{} {}.{}", stem, n, ext)); if !candidate.exists() { return candidate; } } path.to_path_buf() }
 fn cleanup_empty_parents(start: Option<&Path>) { let Ok(root) = library_root() else { return; }; let mut current = start.map(Path::to_path_buf); while let Some(path) = current { if path == root || !path.starts_with(&root) { break; } if fs::read_dir(&path).ok().and_then(|mut entries| entries.next()).is_none() { let _ = fs::remove_dir(&path); current = path.parent().map(Path::to_path_buf); } else { break; } } }
-fn ensure_cover_jpg(path: &Path) { let Some(album_dir) = path.parent() else { return; }; let cover_path = album_dir.join("cover.jpg"); if cover_path.exists() { return; } let Ok(tagged) = Probe::open(path).and_then(|p| p.read()) else { return; }; let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) else { return; }; let Some(picture) = tag.pictures().first() else { return; }; let Ok(image) = image::load_from_memory(picture.data()) else { return; }; let thumb = image.thumbnail(500, 500).to_rgb8(); let _ = thumb.save_with_format(cover_path, image::ImageFormat::Jpeg); }
+fn hydrate_cover_data_urls(tracks: &mut [Track]) {
+    let mut album_covers: HashMap<PathBuf, Option<String>> = HashMap::new();
+    for track in tracks {
+        let path = PathBuf::from(&track.file_path);
+        let organized_album = has_required_credits(&track.artist, &track.album_artist) && track.album != "Unsorted Tracks";
+        track.cover_data_url = if organized_album {
+            let Some(album_dir) = path.parent() else { continue; };
+            album_covers.entry(album_dir.to_path_buf()).or_insert_with(|| {
+                fs::read(album_dir.join("cover.jpg")).ok().map(|bytes| jpeg_data_url(&bytes))
+                    .or_else(|| embedded_cover_jpeg(&path).map(|bytes| jpeg_data_url(&bytes)))
+            }).clone()
+        } else {
+            embedded_cover_jpeg(&path).map(|bytes| jpeg_data_url(&bytes))
+        };
+    }
+}
+
+fn embedded_cover_jpeg(path: &Path) -> Option<Vec<u8>> {
+    let tagged = Probe::open(path).and_then(|probe| probe.read()).ok()?;
+    let tag = tagged.primary_tag().or_else(|| tagged.first_tag())?;
+    let picture = tag.get_picture_type(PictureType::CoverFront).or_else(|| tag.pictures().first())?;
+    normalize_cover_bytes(picture.data()).ok()
+}
+
+fn normalize_cover_to_jpeg(path: &Path) -> Result<Vec<u8>, String> {
+    let image = image::open(path).map_err(|error| format!("Could not open artwork: {error}"))?;
+    encode_cover_jpeg(image)
+}
+
+fn normalize_cover_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let image = image::load_from_memory(bytes).map_err(|error| format!("Could not read embedded artwork: {error}"))?;
+    encode_cover_jpeg(image)
+}
+
+fn encode_cover_jpeg(image: image::DynamicImage) -> Result<Vec<u8>, String> {
+    let resized = image.resize_to_fill(500, 500, FilterType::Lanczos3);
+    let mut bytes = Vec::new();
+    JpegEncoder::new_with_quality(&mut bytes, 90).encode_image(&resized).map_err(|error| error.to_string())?;
+    Ok(bytes)
+}
+
+fn jpeg_data_url(bytes: &[u8]) -> String {
+    format!("data:image/jpeg;base64,{}", STANDARD.encode(bytes))
+}
+
+fn embed_cover(path: &Path, jpeg: &[u8]) -> Result<(), String> {
+    let mut tagged = Probe::open(path).and_then(|probe| probe.read()).map_err(|error| error.to_string())?;
+    if tagged.primary_tag().is_none() {
+        let tag_type = tagged.primary_tag_type();
+        tagged.insert_tag(Tag::new(tag_type));
+    }
+    let tag = tagged.primary_tag_mut().ok_or("This audio format does not support embedded artwork")?;
+    tag.remove_picture_type(PictureType::CoverFront);
+    tag.push_picture(Picture::new_unchecked(PictureType::CoverFront, Some(MimeType::Jpeg), None, jpeg.to_vec()));
+    tag.save_to_path(path, WriteOptions::new()).map_err(|error| error.to_string())
+}
+
+fn ensure_cover_jpg(path: &Path) {
+    if path.components().any(|component| component.as_os_str() == "Unsorted Tracks") { return; }
+    let Some(album_dir) = path.parent() else { return; };
+    let cover_path = album_dir.join("cover.jpg");
+    if cover_path.exists() { return; }
+    let Some(jpeg) = embedded_cover_jpeg(path) else { return; };
+    let _ = fs::write(cover_path, jpeg);
+}
 fn now() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|value| value.as_secs() as i64).unwrap_or(0) }

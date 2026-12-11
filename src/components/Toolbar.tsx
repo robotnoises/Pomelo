@@ -1,11 +1,11 @@
-import { Plus, Search } from 'lucide-react';
+import { FolderOpen, Plus, Search } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 
-type Props = { search: string; onSearch: (value: string) => void; onAdd: () => void };
+type Props = { search: string; onSearch: (value: string) => void; onAdd: () => void; onRevealLibrary: () => void };
 
-export function Toolbar({ search, onSearch, onAdd }: Props) {
+export function Toolbar({ search, onSearch, onAdd, onRevealLibrary }: Props) {
   const isTauri = '__TAURI_INTERNALS__' in window;
   const handleMouseDown = (event: React.MouseEvent<HTMLElement>) => {
     if (!isTauri || event.button !== 0) return;
@@ -19,6 +19,7 @@ export function Toolbar({ search, onSearch, onAdd }: Props) {
     </div>
     <div className="flex min-w-0 items-center justify-end gap-3">
       <label className="relative w-[440px] max-w-[44vw]"><Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500"/><Input value={search} onChange={(event) => onSearch(event.target.value)} placeholder="Search library" className="pl-9"/></label>
+      <Button onClick={onRevealLibrary}><FolderOpen/>Reveal in Finder</Button>
       <Button variant="primary" onClick={onAdd}><Plus/>Add Music</Button>
     </div>
   </header>;

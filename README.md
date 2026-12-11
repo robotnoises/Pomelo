@@ -11,7 +11,7 @@ JukeJamz is a macOS desktop music player and organizer for downloaded music. It 
 - Automatic file organization: `<Album Artist>/<Album>/<01 - Title>.<ext>`
 - Local MP3, M4A, FLAC, WAV, OGG, and AAC imports
 - YouTube/URL audio import through a private, app-managed `yt-dlp` and FFmpeg runtime
-- Embedded cover extraction to a 500×500 `cover.jpg` per album
+- Embedded cover extraction and album-level cover replacement using normalized 500×500 JPEG artwork
 - Finder integration and a SQLite library index
 
 ## Requirements

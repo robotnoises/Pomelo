@@ -1,4 +1,4 @@
-import { Play } from 'lucide-react';
+import { Disc3, Play } from 'lucide-react';
 import type { Track } from '../types';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from './ui/table';
 import { cn } from '../lib/utils';
@@ -19,6 +19,6 @@ export function TrackTable({ tracks, selectedId, playingId, isPlaying, filterLab
         </TableRow>; })}</TableBody>
       </Table>
     </div>
-    {!tracks.length && <div className="absolute inset-x-0 bottom-0 top-[88px] flex flex-col items-center justify-center text-center"><div className="empty-record mb-4"><div/></div><strong className="text-sm font-semibold text-slate-200">No tracks found</strong><span className="mt-1 text-xs text-slate-500">Try another filter or add music to your library.</span></div>}
+    {!tracks.length && <div className="absolute inset-x-0 bottom-0 top-[88px] flex flex-col items-center justify-center text-center"><Disc3 className="mb-4 h-10 w-10 text-slate-700" strokeWidth={1.25}/><strong className="text-sm font-semibold text-slate-200">No tracks found</strong><span className="mt-1 text-xs text-slate-500">Try another filter or add music to your library.</span></div>}
   </section>;
 }

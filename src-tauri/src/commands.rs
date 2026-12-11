@@ -1,11 +1,11 @@
-use crate::{db::{self, Track, TrackUpdate}, ingest, library, AppState};
+use crate::{db::{Track, TrackUpdate}, ingest, library, AppState};
 use std::{path::PathBuf, process::Command};
 use tauri::State;
 
 #[tauri::command]
 pub fn list_tracks(state: State<AppState>) -> Result<Vec<Track>, String> {
     let db = state.db.lock().map_err(|_| "Database lock failed")?;
-    db::list(&db)
+    library::list_with_covers(&db)
 }
 #[tauri::command]
 pub fn rescan_library(state: State<AppState>) -> Result<Vec<Track>, String> {
@@ -21,6 +21,16 @@ pub fn save_track_tags(state: State<AppState>, update: TrackUpdate) -> Result<Tr
 pub fn import_local_files(state: State<AppState>, paths: Vec<String>) -> Result<Vec<Track>, String> {
     let db = state.db.lock().map_err(|_| "Database lock failed")?;
     library::import_files(&db, paths)
+}
+#[tauri::command]
+pub fn delete_track(state: State<AppState>, track_id: i64) -> Result<Vec<Track>, String> {
+    let db = state.db.lock().map_err(|_| "Database lock failed")?;
+    library::delete_track(&db, track_id)
+}
+#[tauri::command]
+pub fn replace_album_cover(state: State<AppState>, track_id: i64, image_path: String) -> Result<Vec<Track>, String> {
+    let db = state.db.lock().map_err(|_| "Database lock failed")?;
+    library::replace_album_cover(&db, track_id, image_path)
 }
 #[tauri::command]
 pub async fn ingest_url(state: State<'_, AppState>, url: String) -> Result<Vec<Track>, String> {

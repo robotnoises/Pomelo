@@ -24,8 +24,6 @@
 .mac-transport { background: #171d28; box-shadow: inset 0 1px 0 rgba(255,255,255,.05); }
 .cover-bezel { box-shadow: 0 10px 24px -4px rgba(0,0,0,.55), 0 2px 6px -1px rgba(0,0,0,.4); }
 .cover-bezel::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(135deg, rgba(255,255,255,.28) 0%, rgba(255,255,255,.05) 38%, rgba(255,255,255,0) 60%); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 0 0 1px rgba(255,255,255,.1); pointer-events: none; }
-.empty-record { width: 58px; height: 58px; display: grid; place-items: center; border: 5px solid #57534e; border-radius: 999px; background: repeating-radial-gradient(circle, #44403c 0 4px, #292524 5px 8px); box-shadow: 0 8px 20px rgba(0,0,0,.3); }
-.empty-record > div { width: 14px; height: 14px; border-radius: 999px; background: #78716c; box-shadow: 0 0 0 5px #292524; }
 .equalizer { display: inline-flex; width: 14px; height: 13px; align-items: flex-end; gap: 2px; }
 .equalizer i { width: 2.5px; height: 30%; border-radius: 999px; background: #60a5fa; animation: eq-bounce .75s ease-in-out infinite; }
 .equalizer i:nth-child(2) { animation-delay: .2s; }.equalizer i:nth-child(3) { animation-delay: .4s; }

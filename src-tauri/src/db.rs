@@ -86,6 +86,11 @@ pub fn apply_update(conn: &Connection, track: &Track) -> Result<(), String> {
     Ok(())
 }
 
+pub fn delete(conn: &Connection, id: i64) -> Result<(), String> {
+    conn.execute("DELETE FROM tracks WHERE id=?1", [id]).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 pub fn remove_missing(conn: &Connection) -> Result<(), String> {
     let paths: Vec<(i64, String)> = {
         let mut statement = conn.prepare("SELECT id,file_path FROM tracks").map_err(|e| e.to_string())?;
