@@ -1,0 +1,35 @@
+[package]
+name = "jukejamz"
+version = "0.1.0"
+description = "JukeJamz desktop music library"
+authors = ["JukeJamz"]
+edition = "2021"
+rust-version = "1.86"
+
+[lib]
+name = "jukejamz_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "=2.2.0", features = [] }
+tauri-codegen = "=2.2.0"
+tauri-utils = "=2.4.0"
+tauri-plugin = "=2.2.0"
+
+[dependencies]
+tauri = { version = "=2.5.1", features = ["protocol-asset"] }
+tauri-macros = "=2.2.0"
+tauri-runtime = "=2.6.0"
+tauri-runtime-wry = "=2.6.0"
+tauri-utils = "=2.4.0"
+tauri-plugin-dialog = "=2.2.2"
+tauri-plugin-shell = "=2.2.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rusqlite = { version = "0.32", features = ["bundled"] }
+dirs = "5"
+walkdir = "2"
+lofty = "0.21"
+image = "=0.25.5"
+tempfile = "3"
+url = "2"

@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Default permissions for JukeJamz","local":true,"windows":["main"],"permissions":["core:default","dialog:allow-open","shell:allow-open"]}}

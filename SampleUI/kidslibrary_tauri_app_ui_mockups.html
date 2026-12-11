@@ -1,0 +1,1321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>KidsLibrary — Refined macOS Tauri UI Mockup</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Subtle macOS-style scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.35);
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.6);
+    }
+
+    /* Tasteful macOS satin/specular surfaces & subtle shine */
+    .mac-toolbar {
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.96) 0%, rgba(244, 246, 249, 0.94) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+    .dark .mac-toolbar {
+      background: linear-gradient(180deg, rgba(30, 36, 48, 0.96) 0%, rgba(21, 26, 36, 0.96) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+
+    .mac-sidebar {
+      background: linear-gradient(180deg, rgba(246, 248, 251, 0.95) 0%, rgba(238, 242, 247, 0.92) 100%);
+    }
+    .dark .mac-sidebar {
+      background: linear-gradient(180deg, rgba(22, 27, 37, 0.95) 0%, rgba(16, 20, 29, 0.96) 100%);
+    }
+
+    .mac-inspector {
+      background: linear-gradient(180deg, rgba(249, 250, 252, 0.97) 0%, rgba(241, 245, 249, 0.95) 100%);
+    }
+    .dark .mac-inspector {
+      background: linear-gradient(180deg, rgba(23, 28, 39, 0.97) 0%, rgba(17, 21, 30, 0.98) 100%);
+    }
+
+    .mac-transport {
+      background: linear-gradient(180deg, rgba(252, 253, 255, 0.96) 0%, rgba(241, 244, 249, 0.97) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 -2px 10px rgba(15, 23, 42, 0.04);
+    }
+    .dark .mac-transport {
+      background: linear-gradient(180deg, rgba(28, 34, 46, 0.96) 0%, rgba(18, 22, 31, 0.98) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 -4px 14px rgba(0, 0, 0, 0.35);
+    }
+
+    /* Glossy / Satin Buttons */
+    .btn-gloss-primary {
+      background: linear-gradient(180deg, #3b82f6 0%, #2563eb 52%, #1d4ed8 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(29, 78, 216, 0.35);
+    }
+    .btn-gloss-primary:hover {
+      background: linear-gradient(180deg, #4f8ff7 0%, #2b6cb0 52%, #1e40af 100%);
+    }
+    .btn-gloss-primary:active {
+      transform: translateY(0.5px);
+    }
+
+    .btn-satin-secondary {
+      background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+    .btn-satin-secondary:hover {
+      background: linear-gradient(180deg, #ffffff 0%, #e8eef5 100%);
+    }
+    .dark .btn-satin-secondary {
+      background: linear-gradient(180deg, rgba(45, 53, 69, 0.95) 0%, rgba(32, 38, 51, 0.95) 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 1px 2px rgba(0, 0, 0, 0.35);
+    }
+    .dark .btn-satin-secondary:hover {
+      background: linear-gradient(180deg, rgba(55, 64, 82, 0.95) 0%, rgba(38, 45, 60, 0.95) 100%);
+    }
+
+    .pill-active-blue {
+      background: linear-gradient(180deg, #3b82f6 0%, #2563eb 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 2px rgba(37, 99, 235, 0.3);
+    }
+    .pill-active-amber {
+      background: linear-gradient(180deg, #f59e0b 0%, #d97706 100%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 2px rgba(217, 119, 6, 0.3);
+    }
+
+    /* Album Cover Bezel + Diagonal Specular Sheen */
+    .cover-bezel {
+      position: relative;
+      box-shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.22), 0 2px 6px -1px rgba(15, 23, 42, 0.12);
+    }
+    .dark .cover-bezel {
+      box-shadow: 0 10px 24px -4px rgba(0, 0, 0, 0.55), 0 2px 6px -1px rgba(0, 0, 0, 0.4);
+    }
+    .cover-bezel::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0.05) 38%, rgba(255, 255, 255, 0) 60%);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.14);
+      pointer-events: none;
+    }
+
+    /* Custom Shiny Range Sliders */
+    input[type="range"].shiny-slider {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+    input[type="range"].shiny-slider::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: linear-gradient(180deg, rgba(148, 163, 184, 0.35) 0%, rgba(203, 213, 225, 0.55) 100%);
+      box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.14);
+    }
+    .dark input[type="range"].shiny-slider::-webkit-slider-runnable-track {
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.8) 0%, rgba(51, 65, 85, 0.7) 100%);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.5);
+    }
+    input[type="range"].shiny-slider::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      margin-top: -4px;
+      border-radius: 9999px;
+      background: linear-gradient(180deg, #ffffff 0%, #e2e8f0 100%);
+      border: 1px solid rgba(100, 116, 139, 0.45);
+      box-shadow: inset 0 1px 0 #ffffff, 0 1px 3px rgba(15, 23, 42, 0.3);
+      transition: transform 0.1s ease;
+    }
+    input[type="range"].shiny-slider::-webkit-slider-thumb:hover {
+      transform: scale(1.12);
+    }
+
+    /* Animated Equalizer Bars for Active Playing Row */
+    @keyframes eq-bounce {
+      0%, 100% { height: 25%; }
+      50% { height: 100%; }
+    }
+    .eq-bar {
+      width: 2.5px;
+      border-radius: 9999px;
+      background-color: #2563eb;
+      animation: eq-bounce 0.75s ease-in-out infinite;
+    }
+    .dark .eq-bar {
+      background-color: #60a5fa;
+    }
+    .eq-bar:nth-child(2) { animation-delay: 0.2s; }
+    .eq-bar:nth-child(3) { animation-delay: 0.4s; }
+  </style>
+</head>
+<body class="bg-slate-200/90 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans antialiased min-h-screen flex flex-col select-none transition-colors duration-150">
+
+  <!-- TOP DEMO PREVIEW CONTROLS BAR -->
+  <header class="bg-slate-900 text-slate-100 border-b border-slate-800 px-4 py-2 flex flex-wrap items-center justify-between gap-3 z-40">
+    <div class="flex items-center gap-3">
+      <div class="flex items-center gap-2">
+        <span class="inline-flex h-6 w-6 items-center justify-center rounded-md btn-gloss-primary text-xs font-bold text-white">KL</span>
+        <span class="text-sm font-semibold tracking-tight">KidsLibrary — Refined 3-Pane Mockup</span>
+      </div>
+      <span class="hidden md:inline-block text-xs text-slate-400 border-l border-slate-700 pl-3">
+        Read-Only Track Inspector by default &bull; Click <strong class="text-slate-200 font-medium">Edit Info</strong> to modify tags
+      </span>
+    </div>
+
+    <!-- Theme & Reset Controls -->
+    <div class="flex items-center gap-2">
+      <button
+        onclick="toggleDarkMode()"
+        id="btn-theme"
+        class="px-3 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-colors"
+        title="Toggle Light / Dark macOS appearance"
+      >
+        Dark Mode
+      </button>
+      <button
+        onclick="resetDemoData()"
+        class="px-3 py-1.5 rounded-md text-xs font-medium bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition-colors"
+        title="Reset sample tracks and edits"
+      >
+        Reset Demo
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN MACOS DESKTOP WINDOW STAGE -->
+  <main class="flex-1 p-2 sm:p-4 lg:p-6 flex items-center justify-center">
+    <div class="w-full max-w-[1400px] h-[85vh] min-h-[630px] bg-white dark:bg-slate-900 rounded-2xl border border-slate-300/90 dark:border-slate-800 shadow-[0_24px_60px_-15px_rgba(15,23,42,0.22)] dark:shadow-[0_24px_60px_-15px_rgba(0,0,0,0.65)] overflow-hidden flex flex-col relative">
+
+      <!-- TOP MACOS WINDOW TITLEBAR / TOOLBAR -->
+      <div class="mac-toolbar px-4 py-2.5 border-b border-slate-200/90 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 z-20">
+        <!-- Traffic lights + App Title + Root Path Badge -->
+        <div class="flex items-center gap-4">
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-full bg-gradient-to-b from-rose-400 to-rose-500 border border-rose-600/30 shadow-inner"></span>
+            <span class="w-3 h-3 rounded-full bg-gradient-to-b from-amber-300 to-amber-400 border border-amber-500/30 shadow-inner"></span>
+            <span class="w-3 h-3 rounded-full bg-gradient-to-b from-emerald-400 to-emerald-500 border border-emerald-600/30 shadow-inner"></span>
+          </div>
+          <div class="flex items-center gap-2.5">
+            <span class="text-sm font-semibold tracking-tight text-slate-800 dark:text-slate-100">KidsLibrary</span>
+            <span class="hidden sm:inline-flex items-center gap-1.5 text-[11px] font-mono px-2.5 py-0.5 rounded-md bg-white/80 dark:bg-slate-800/90 text-slate-600 dark:text-slate-300 border border-slate-200/90 dark:border-slate-700/80 shadow-2xs">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              ~/Music/KidsLibrary
+            </span>
+          </div>
+        </div>
+
+        <!-- Search + Primary Actions -->
+        <div class="flex items-center gap-2.5 flex-1 max-w-xl justify-end">
+          <div class="relative flex-1 max-w-xs">
+            <svg class="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 104.5 4.5a7.5 7.5 0 0012.15 12.15z" />
+            </svg>
+            <input
+              id="search-input"
+              type="text"
+              oninput="handleSearch(this.value)"
+              placeholder="Search title, artist, album..."
+              class="w-full pl-8 pr-3 py-1.5 text-xs rounded-lg bg-white/95 dark:bg-slate-800/95 border border-slate-300/90 dark:border-slate-700 shadow-inner focus:outline-none focus:ring-2 focus:ring-blue-500/35 focus:border-blue-500 transition-all"
+            />
+          </div>
+
+          <button
+            onclick="openAddModal()"
+            class="btn-gloss-primary px-3.5 py-1.5 rounded-lg text-xs font-medium text-white flex items-center gap-1.5 transition-all shrink-0"
+          >
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M12 4v16m8-8H4" />
+            </svg>
+            Add Music
+          </button>
+
+          <button
+            onclick="revealSelectedInFinder()"
+            class="btn-satin-secondary px-3 py-1.5 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-300/90 dark:border-slate-700 flex items-center gap-1.5 transition-all shrink-0"
+            title="Open selected album folder in macOS Finder for drag-and-drop to Shanling M0 Pura"
+          >
+            <svg class="w-3.5 h-3.5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+            </svg>
+            Reveal in Finder
+          </button>
+        </div>
+      </div>
+
+      <!-- 3-PANE WORKSPACE -->
+      <div class="flex-1 flex overflow-hidden">
+
+        <!-- =================================================================
+             LEFT SIDEBAR
+             ================================================================= -->
+        <aside class="mac-sidebar w-52 shrink-0 border-r border-slate-200/90 dark:border-slate-800 p-3 flex flex-col gap-5 overflow-y-auto">
+          <div>
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-2.5 mb-1.5">Library</div>
+            <nav class="space-y-1" id="sidebar-filters">
+              <!-- Populated by JS -->
+            </nav>
+          </div>
+
+          <div>
+            <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500 px-2.5 mb-1.5">Album Artists</div>
+            <nav class="space-y-0.5" id="sidebar-artists">
+              <!-- Populated by JS -->
+            </nav>
+          </div>
+
+          <!-- Shanling M0 Pura Status Card -->
+          <div class="mt-auto p-3 rounded-xl bg-white/80 dark:bg-slate-800/70 border border-slate-200/90 dark:border-slate-700/70 shadow-2xs">
+            <div class="text-[11px] font-semibold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.6)]"></span>
+              M0 Pura Sync Ready
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+              Covers auto-scaled to <span class="font-mono text-slate-700 dark:text-slate-300">500&times;500</span> JPEG + <span class="font-mono text-slate-700 dark:text-slate-300">cover.jpg</span> per album.
+            </p>
+          </div>
+        </aside>
+
+        <!-- =================================================================
+             CENTER TRACK TABLE
+             ================================================================= -->
+        <section class="flex-1 flex flex-col min-w-0 bg-white dark:bg-slate-900 overflow-hidden">
+          <!-- Context Header Strip -->
+          <div class="px-4 py-2 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 bg-slate-50/50 dark:bg-slate-900/80">
+            <div class="flex items-center gap-2 min-w-0">
+              <span id="active-filter-label" class="text-xs font-semibold text-slate-800 dark:text-slate-100">All Tracks</span>
+              <span id="track-count" class="text-[11px] font-mono px-1.5 py-0.2 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-500 dark:text-slate-400">0</span>
+            </div>
+            <div class="hidden sm:flex items-center gap-1.5 text-[11px] font-mono text-slate-400 truncate">
+              <span>Path:</span>
+              <span id="active-folder-banner" class="text-slate-600 dark:text-slate-300 truncate">~/Music/KidsLibrary/</span>
+            </div>
+          </div>
+
+          <!-- Sortable Track Table -->
+          <div class="flex-1 overflow-auto">
+            <table class="w-full text-left border-collapse">
+              <thead class="sticky top-0 bg-slate-50/95 dark:bg-slate-800/95 backdrop-blur-xs border-b border-slate-200 dark:border-slate-800 text-[10px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider z-10">
+                <tr>
+                  <th class="py-2.5 px-3 w-11 cursor-pointer hover:text-slate-800 dark:hover:text-slate-200" onclick="sortBy('trackNum')">#</th>
+                  <th class="py-2.5 px-3 cursor-pointer hover:text-slate-800 dark:hover:text-slate-200" onclick="sortBy('title')">Title</th>
+                  <th class="py-2.5 px-3 cursor-pointer hover:text-slate-800 dark:hover:text-slate-200" onclick="sortBy('artist')">Artist</th>
+                  <th class="py-2.5 px-3 cursor-pointer hover:text-slate-800 dark:hover:text-slate-200" onclick="sortBy('album')">Album</th>
+                  <th class="py-2.5 px-3 w-24">Format</th>
+                  <th class="py-2.5 px-3 w-16 text-right cursor-pointer hover:text-slate-800 dark:hover:text-slate-200" onclick="sortBy('duration')">Time</th>
+                </tr>
+              </thead>
+              <tbody id="track-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/70 text-xs">
+                <!-- Populated by JS -->
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- =================================================================
+             RIGHT TRACK INSPECTOR (READ-ONLY BY DEFAULT, EXPLICIT EDIT MODE)
+             ================================================================= -->
+        <aside class="mac-inspector w-80 lg:w-[340px] shrink-0 border-l border-slate-200/90 dark:border-slate-800 p-4 flex flex-col overflow-y-auto">
+          <!-- Inspector Header -->
+          <div class="flex items-center justify-between mb-3.5">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Track Inspector
+            </span>
+            <span id="inspector-status-badge" class="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/60">
+              Organized
+            </span>
+          </div>
+
+          <!-- ===============================================================
+               MODE 1: READ-ONLY VIEW MODE (DEFAULT)
+               =============================================================== -->
+          <div id="inspector-readonly-view" class="flex-1 flex flex-col">
+            <!-- Glossy Album Cover Art Bezel -->
+            <div class="flex flex-col items-center text-center mb-4">
+              <div id="ro-cover" class="cover-bezel w-44 h-44 rounded-xl overflow-hidden border border-slate-300/80 dark:border-slate-700 mb-3.5"></div>
+              <h2 id="ro-title" class="text-sm font-bold text-slate-900 dark:text-white leading-snug px-1">
+                Let It Go
+              </h2>
+              <p id="ro-artist" class="text-xs font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+                Idina Menzel
+              </p>
+            </div>
+
+            <!-- Read-Only Metadata Card (No Form Inputs) -->
+            <div class="rounded-xl bg-white/90 dark:bg-slate-800/70 border border-slate-200/90 dark:border-slate-700/80 divide-y divide-slate-100 dark:divide-slate-700/60 shadow-2xs text-xs">
+              <div class="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <span class="text-slate-400 dark:text-slate-500 font-medium">Album</span>
+                <span id="ro-album" class="font-semibold text-slate-800 dark:text-slate-100 text-right truncate">Frozen</span>
+              </div>
+              <div class="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <span class="text-slate-400 dark:text-slate-500 font-medium">Album Artist</span>
+                <span id="ro-album-artist" class="font-medium text-slate-700 dark:text-slate-200 text-right truncate">Disney</span>
+              </div>
+              <div class="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <span class="text-slate-400 dark:text-slate-500 font-medium">Track &amp; Audio</span>
+                <div class="flex items-center gap-1.5">
+                  <span id="ro-track-num" class="font-mono text-[11px] text-slate-600 dark:text-slate-300">Track 01</span>
+                  <span class="text-slate-300 dark:text-slate-600">&bull;</span>
+                  <span id="ro-format-badge" class="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">MP3 320k</span>
+                </div>
+              </div>
+              <div class="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                <span class="text-slate-400 dark:text-slate-500 font-medium">Duration</span>
+                <span id="ro-duration" class="font-mono text-[11px] text-slate-700 dark:text-slate-300">3:44</span>
+              </div>
+            </div>
+
+            <!-- Organized Folder Path Readout -->
+            <div class="mt-3 p-3 rounded-xl bg-slate-100/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/70">
+              <div class="flex items-center justify-between mb-1">
+                <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Location on MacBook</span>
+                <span class="text-[10px] font-mono text-slate-400">500&times;500 Art</span>
+              </div>
+              <div id="ro-disk-path" class="text-[11px] font-mono text-slate-700 dark:text-slate-300 break-all leading-relaxed">
+                ~/Music/KidsLibrary/Disney/Frozen/01 - Let It Go.mp3
+              </div>
+            </div>
+
+            <!-- Read-Only Mode Action Buttons -->
+            <div class="pt-4 mt-auto flex flex-col gap-2">
+              <button
+                type="button"
+                onclick="enterEditMode()"
+                class="btn-gloss-primary w-full py-2 px-3 rounded-lg text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition-all"
+              >
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                </svg>
+                Edit Info
+              </button>
+              <button
+                type="button"
+                onclick="revealSelectedInFinder()"
+                class="btn-satin-secondary w-full py-2 px-3 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-300/90 dark:border-slate-700 flex items-center justify-center gap-1.5 transition-all"
+              >
+                <svg class="w-3.5 h-3.5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" />
+                </svg>
+                Reveal in Finder
+              </button>
+            </div>
+          </div>
+
+          <!-- ===============================================================
+               MODE 2: EXPLICIT EDIT MODE (SHOWN ONLY WHEN USER CLICKS "EDIT INFO")
+               =============================================================== -->
+          <form id="inspector-edit-form" onsubmit="saveInspectorTags(event)" class="hidden flex-1 flex flex-col">
+            <!-- Cover Preview + Cycle Cover Button -->
+            <div class="flex items-center gap-3 mb-3.5 p-2.5 rounded-xl bg-white dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 shadow-2xs">
+              <div id="edit-cover-preview" class="cover-bezel w-14 h-14 rounded-lg overflow-hidden shrink-0 border border-slate-200 dark:border-slate-700"></div>
+              <div class="min-w-0 flex-1">
+                <div class="text-xs font-semibold text-slate-800 dark:text-slate-100">Editing Metadata</div>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400">Updates ID3v2.3 &amp; moves file</div>
+                <button
+                  type="button"
+                  onclick="cycleDraftCover()"
+                  class="mt-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline"
+                >
+                  Change / Cycle Cover Art
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-2.5">
+              <div>
+                <label class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Track Title</label>
+                <input
+                  id="edit-title"
+                  type="text"
+                  oninput="updateLivePathPreview()"
+                  class="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 shadow-inner focus:outline-none focus:ring-2 focus:ring-blue-500/35 focus:border-blue-500"
+                />
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Artist</label>
+                <input
+                  id="edit-artist"
+                  type="text"
+                  class="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 shadow-inner focus:outline-none focus:ring-2 focus:ring-blue-500/35 focus:border-blue-500"
+                />
+              </div>
+
+              <div class="grid grid-cols-3 gap-2">
+                <div class="col-span-2">
+                  <label class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Album Artist</label>
+                  <input
+                    id="edit-album-artist"
+                    type="text"
+                    oninput="updateLivePathPreview()"
+                    class="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 shadow-inner focus:outline-none focus:ring-2 focus:ring-blue-500/35 focus:border-blue-500"
+                  />
+                </div>
+                <div>
+                  <label class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Track #</label>
+                  <input
+                    id="edit-track-num"
+                    type="number"
+                    min="1"
+                    max="99"
+                    oninput="updateLivePathPreview()"
+                    class="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 shadow-inner focus:outline-none focus:ring-2 focus:ring-blue-500/35 focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Album</label>
+                <input
+                  id="edit-album"
+                  type="text"
+                  oninput="updateLivePathPreview()"
+                  class="w-full px-2.5 py-1.5 text-xs rounded-lg bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 shadow-inner focus:outline-none focus:ring-2 focus:ring-blue-500/35 focus:border-blue-500"
+                />
+              </div>
+
+              <!-- Needs Review Checkbox -->
+              <label class="flex items-center gap-2 pt-1 cursor-pointer select-none">
+                <input
+                  id="edit-needs-review"
+                  type="checkbox"
+                  class="w-3.5 h-3.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                />
+                <span class="text-xs text-slate-700 dark:text-slate-300">Keep flagged as <span class="font-medium text-amber-600 dark:text-amber-400">Needs Review</span></span>
+              </label>
+            </div>
+
+            <!-- Live Target Disk Path Preview -->
+            <div class="p-2.5 rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 mt-3">
+              <div class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 mb-1">New Folder Path</div>
+              <div id="live-path-preview" class="text-[11px] font-mono text-slate-700 dark:text-slate-300 break-all leading-relaxed">
+                ~/Music/KidsLibrary/Disney/Frozen/01 - Let It Go.mp3
+              </div>
+            </div>
+
+            <!-- Save & Cancel Actions -->
+            <div class="pt-4 mt-auto grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onclick="cancelEditMode()"
+                class="btn-satin-secondary py-2 px-3 rounded-lg text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-300/90 dark:border-slate-700 transition-all"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                class="btn-gloss-primary py-2 px-3 rounded-lg text-xs font-semibold text-white transition-all"
+              >
+                Save &amp; Move
+              </button>
+            </div>
+          </form>
+        </aside>
+      </div>
+
+      <!-- ===================================================================
+           BOTTOM SATIN TRANSPORT BAR
+           =================================================================== -->
+      <footer class="mac-transport h-[68px] px-4 border-t border-slate-200/90 dark:border-slate-800 flex items-center justify-between gap-4 z-20">
+        <!-- Now Playing Mini Thumbnail + Metadata -->
+        <div class="flex items-center gap-3 w-64 min-w-0">
+          <div id="player-cover" class="cover-bezel w-11 h-11 rounded-lg overflow-hidden shrink-0 border border-slate-300/80 dark:border-slate-700"></div>
+          <div class="min-w-0">
+            <div id="player-title" class="text-xs font-semibold text-slate-800 dark:text-slate-100 truncate">Let It Go</div>
+            <div id="player-artist" class="text-[11px] text-slate-500 dark:text-slate-400 truncate">Idina Menzel &bull; Frozen</div>
+          </div>
+        </div>
+
+        <!-- Transport Controls & Shiny Scrub Bar -->
+        <div class="flex-1 max-w-xl flex flex-col items-center gap-1.5">
+          <div class="flex items-center gap-3">
+            <button
+              onclick="prevTrack()"
+              class="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+              title="Previous Track"
+            >
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M8.445 14.832A1 1 0 0010 14v-2.798l5.445 3.63A1 1 0 0017 14V6a1 1 0 00-1.555-.832L10 8.798V6a1 1 0 00-1.555-.832l-6 4a1 1 0 000 1.664l6 4z"/></svg>
+            </button>
+
+            <button
+              id="btn-play"
+              onclick="togglePlay()"
+              class="btn-gloss-primary w-8 h-8 rounded-full text-white flex items-center justify-center transition-all"
+              title="Play / Pause (Spacebar)"
+            >
+              <!-- Icon populated by JS -->
+            </button>
+
+            <button
+              onclick="nextTrack()"
+              class="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+              title="Next Track"
+            >
+              <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path d="M4.555 5.168A1 1 0 003 6v8a1 1 0 001.555.832L10 11.202V14a1 1 0 001.555.832l6-4a1 1 0 000-1.664l-6-4A1 1 0 0010 6v2.798l-5.445-3.63z"/></svg>
+            </button>
+          </div>
+
+          <div class="w-full flex items-center gap-2.5 text-[11px] font-mono text-slate-500 dark:text-slate-400">
+            <span id="time-elapsed" class="w-9 text-right">0:00</span>
+            <input
+              id="scrub-bar"
+              type="range"
+              min="0"
+              max="100"
+              value="0"
+              oninput="scrubAudio(this.value)"
+              class="shiny-slider flex-1"
+            />
+            <span id="time-total" class="w-9">3:44</span>
+          </div>
+        </div>
+
+        <!-- Volume Control -->
+        <div class="hidden sm:flex items-center gap-2 w-40 justify-end">
+          <svg class="w-4 h-4 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072M12 6l-4 4H4v4h4l4 4V6z" />
+          </svg>
+          <input
+            type="range"
+            min="0"
+            max="100"
+            value="85"
+            oninput="setVolume(this.value)"
+            class="shiny-slider w-24"
+          />
+        </div>
+      </footer>
+    </div>
+  </main>
+
+  <!-- ADD URL / LOCAL FILES MODAL -->
+  <div id="add-modal" class="hidden fixed inset-0 bg-slate-950/50 backdrop-blur-[1px] z-50 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden">
+      <div class="mac-toolbar px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 class="text-sm font-semibold">Add Music to KidsLibrary</h3>
+        <button onclick="closeAddModal()" class="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div class="p-4 space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
+            Paste YouTube, SoundCloud, or Bandcamp URL
+          </label>
+          <div class="flex gap-2">
+            <input
+              id="url-input"
+              type="text"
+              placeholder="https://www.youtube.com/watch?v=..."
+              class="flex-1 px-3 py-2 text-xs rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 shadow-inner focus:outline-none focus:border-blue-500"
+            />
+            <button
+              onclick="simulateUrlIngest()"
+              class="btn-gloss-primary px-3.5 py-2 rounded-lg text-xs font-semibold text-white shrink-0"
+            >
+              Fetch MP3
+            </button>
+          </div>
+          <div class="mt-2 flex flex-wrap gap-1.5">
+            <span class="text-[11px] text-slate-400">Sample links:</span>
+            <button
+              type="button"
+              onclick="fillSampleUrl('https://youtu.be/encanto-bruno', 'We Dont Talk About Bruno (Official Lyric Video) HD', 'Encanto Cast')"
+              class="text-[11px] text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              YouTube: Encanto (Messy Title)
+            </button>
+            <span class="text-slate-300 dark:text-slate-700">&bull;</span>
+            <button
+              type="button"
+              onclick="fillSampleUrl('https://bandcamp.com/track/super-mario-theme', 'Ground Theme (8-Bit)', 'Koji Kondo')"
+              class="text-[11px] text-blue-600 dark:text-blue-400 hover:underline"
+            >
+              Bandcamp: Mario Theme
+            </button>
+          </div>
+        </div>
+
+        <div class="border-t border-slate-200 dark:border-slate-800 pt-3">
+          <div class="text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Or Import Local Files / iTunes Purchases</div>
+          <button
+            onclick="simulateLocalImport()"
+            class="w-full py-4 px-3 rounded-xl border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-blue-500 dark:hover:border-blue-500 text-xs text-slate-500 dark:text-slate-400 hover:text-blue-600 transition-colors flex flex-col items-center gap-1"
+          >
+            <span class="font-medium">Click to simulate importing a clean iTunes M4A album</span>
+            <span class="text-[11px] text-slate-400">Preserves tags &amp; resizes cover art to 500&times;500 JPEG</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION BANNER -->
+  <div id="toast" class="hidden fixed bottom-20 left-1/2 -translate-x-1/2 px-4 py-2 rounded-xl bg-slate-900/95 dark:bg-slate-100/95 text-white dark:text-slate-900 text-xs font-medium shadow-xl border border-slate-700/60 dark:border-slate-300 z-50 flex items-center gap-2 backdrop-blur-xs">
+    <span class="w-2 h-2 rounded-full bg-emerald-400 dark:bg-emerald-600"></span>
+    <span id="toast-msg">Saved to ~/Music/KidsLibrary</span>
+  </div>
+
+  <script>
+    // =========================================================================
+    // COVER ART SVG GENERATOR (500x500 Album Cover Art Preview)
+    // =========================================================================
+    const COVER_THEMES = {
+      frozen: { bg1: '#0284c7', bg2: '#38bdf8', accent: '#e0f2fe', label: 'FROZEN', sub: 'DISNEY' },
+      moana: { bg1: '#0d9488', bg2: '#f59e0b', accent: '#fef3c7', label: 'MOANA', sub: 'DISNEY' },
+      dannygo: { bg1: '#ea580c', bg2: '#facc15', accent: '#fef9c3', label: 'DANNY GO!', sub: 'KIDS DANCE' },
+      totoro: { bg1: '#15803d', bg2: '#4ade80', accent: '#dcfce7', label: 'TOTORO', sub: 'GHIBLI' },
+      kidzbop: { bg1: '#7c3aed', bg2: '#ec4899', accent: '#fce7f3', label: 'KIDZ BOP', sub: '2025' },
+      cars: { bg1: '#dc2626', bg2: '#f97316', accent: '#ffedd5', label: 'CARS', sub: 'PIXAR' },
+      unsorted: { bg1: '#475569', bg2: '#1e293b', accent: '#fbbf24', label: 'YT RIP', sub: 'NEEDS TAGS' },
+    };
+
+    function renderCoverSVG(themeKey) {
+      const t = COVER_THEMES[themeKey] || COVER_THEMES.unsorted;
+      const uid = `${themeKey}-${Math.random().toString(36).slice(2, 6)}`;
+      return `
+        <svg viewBox="0 0 100 100" class="w-full h-full block" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="g-${uid}" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="${t.bg1}"/>
+              <stop offset="100%" stop-color="${t.bg2}"/>
+            </linearGradient>
+          </defs>
+          <rect width="100" height="100" fill="url(#g-${uid})"/>
+          <circle cx="78" cy="24" r="22" fill="${t.accent}" fill-opacity="0.22"/>
+          <circle cx="22" cy="82" r="28" fill="${t.accent}" fill-opacity="0.14"/>
+          <text x="10" y="75" font-family="Inter, sans-serif" font-weight="700" font-size="13" fill="#ffffff">${t.label}</text>
+          <text x="10" y="88" font-family="JetBrains Mono, monospace" font-weight="600" font-size="8" fill="${t.accent}">${t.sub}</text>
+        </svg>
+      `;
+    }
+
+    // =========================================================================
+    // INITIAL REALISTIC FAMILY / KIDS TRACK DATA
+    // =========================================================================
+    const INITIAL_TRACKS = [
+      { id: 1, trackNum: 1, title: 'Let It Go', artist: 'Idina Menzel', albumArtist: 'Disney', album: 'Frozen', duration: 224, format: 'MP3 320k', ext: 'mp3', needsReview: false, recent: false, cover: 'frozen' },
+      { id: 2, trackNum: 2, title: 'Do You Want to Build a Snowman?', artist: 'Kristen Bell', albumArtist: 'Disney', album: 'Frozen', duration: 207, format: 'MP3 320k', ext: 'mp3', needsReview: false, recent: false, cover: 'frozen' },
+      { id: 3, trackNum: 1, title: "How Far I'll Go", artist: "Auli'i Cravalho", albumArtist: 'Disney', album: 'Moana', duration: 163, format: 'M4A', ext: 'm4a', needsReview: false, recent: false, cover: 'moana' },
+      { id: 4, trackNum: 2, title: "You're Welcome", artist: 'Dwayne Johnson', albumArtist: 'Disney', album: 'Moana', duration: 163, format: 'M4A', ext: 'm4a', needsReview: false, recent: false, cover: 'moana' },
+      { id: 5, trackNum: 1, title: 'The Floor Is Lava!', artist: 'Danny Go!', albumArtist: 'Danny Go!', album: 'Kids Dance Party', duration: 192, format: 'MP3 320k', ext: 'mp3', needsReview: false, recent: true, cover: 'dannygo' },
+      { id: 6, trackNum: 2, title: 'Sharks in the Water', artist: 'Danny Go!', albumArtist: 'Danny Go!', album: 'Kids Dance Party', duration: 178, format: 'MP3 320k', ext: 'mp3', needsReview: false, recent: true, cover: 'dannygo' },
+      { id: 7, trackNum: 1, title: 'The Path of the Wind', artist: 'Joe Hisaishi', albumArtist: 'Studio Ghibli', album: 'My Neighbor Totoro', duration: 196, format: 'FLAC', ext: 'flac', needsReview: false, recent: false, cover: 'totoro' },
+      { id: 8, trackNum: 1, title: 'Espresso (Kids Version)', artist: 'Kidz Bop Kids', albumArtist: 'Kidz Bop', album: 'Kidz Bop 2025', duration: 175, format: 'MP3 320k', ext: 'mp3', needsReview: false, recent: false, cover: 'kidzbop' },
+      { id: 9, trackNum: null, title: 'Life Is a Highway (Official Video) 4K', artist: 'Rascal FlattsVEVO', albumArtist: 'Unsorted Downloads', album: 'Unsorted Downloads', duration: 276, format: 'MP3 320k', ext: 'mp3', needsReview: true, recent: true, cover: 'unsorted' },
+      { id: 10, trackNum: null, title: 'Shiny - Jemaine Clement (Lyrics HD)', artist: 'DisneyMusicVEVO', albumArtist: 'Unsorted Downloads', album: 'Unsorted Downloads', duration: 185, format: 'MP3 320k', ext: 'mp3', needsReview: true, recent: true, cover: 'unsorted' },
+    ];
+
+    let tracks = JSON.parse(JSON.stringify(INITIAL_TRACKS));
+    let selectedTrackId = 1;
+    let playingTrackId = 1;
+    let isPlaying = false;
+    let isEditingInspector = false;
+    let draftCoverTheme = null;
+    let currentElapsed = 0;
+    let playInterval = null;
+    let activeFilter = { type: 'all', value: null }; // all | review | recent | artist
+    let searchQuery = '';
+    let sortState = { key: 'albumArtist', asc: true };
+    let pendingSampleUrlMeta = null;
+
+    // Subtle Web Audio chime for play/pause feedback
+    let audioCtx = null;
+    function playSoftFeedbackTone(freq = 523.25) {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.035, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.16);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.17);
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // HELPERS
+    // =========================================================================
+    function formatTime(secs) {
+      const m = Math.floor(secs / 60);
+      const s = Math.floor(secs % 60);
+      return `${m}:${s < 10 ? '0' : ''}${s}`;
+    }
+
+    function sanitizeSegment(str, fallback) {
+      const clean = (str || '').replace(/[\/\\:*?"<>|]/g, '-').trim();
+      return clean || fallback;
+    }
+
+    function buildDiskPath(track) {
+      const aa = sanitizeSegment(track.albumArtist, 'Unknown Artist');
+      const al = sanitizeSegment(track.album, 'Unknown Album');
+      const ti = sanitizeSegment(track.title, 'Untitled');
+      const prefix = track.trackNum ? `${String(track.trackNum).padStart(2, '0')} - ` : '';
+      const ext = track.ext || 'mp3';
+      return `~/Music/KidsLibrary/${aa}/${al}/${prefix}${ti}.${ext}`;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-msg').textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 2900);
+    }
+
+    function toggleDarkMode() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      document.getElementById('btn-theme').textContent = isDark ? 'Light Mode' : 'Dark Mode';
+    }
+
+    function resetDemoData() {
+      tracks = JSON.parse(JSON.stringify(INITIAL_TRACKS));
+      selectedTrackId = 1;
+      playingTrackId = 1;
+      isEditingInspector = false;
+      currentElapsed = 0;
+      activeFilter = { type: 'all', value: null };
+      searchQuery = '';
+      document.getElementById('search-input').value = '';
+      renderAll();
+      showToast('Demo library reset');
+    }
+
+    // =========================================================================
+    // FILTERING & SORTING
+    // =========================================================================
+    function getFilteredTracks() {
+      return tracks
+        .filter((t) => {
+          if (activeFilter.type === 'review' && !t.needsReview) return false;
+          if (activeFilter.type === 'recent' && !t.recent) return false;
+          if (activeFilter.type === 'artist' && t.albumArtist !== activeFilter.value) return false;
+          if (searchQuery) {
+            const q = searchQuery.toLowerCase();
+            const hay = `${t.title} ${t.artist} ${t.album} ${t.albumArtist}`.toLowerCase();
+            if (!hay.includes(q)) return false;
+          }
+          return true;
+        })
+        .sort((a, b) => {
+          const k = sortState.key;
+          let va = a[k] ?? 9999;
+          let vb = b[k] ?? 9999;
+          if (typeof va === 'string') va = va.toLowerCase();
+          if (typeof vb === 'string') vb = vb.toLowerCase();
+          if (va < vb) return sortState.asc ? -1 : 1;
+          if (va > vb) return sortState.asc ? 1 : -1;
+          return (a.trackNum ?? 999) - (b.trackNum ?? 999);
+        });
+    }
+
+    function setFilter(type, value = null) {
+      activeFilter = { type, value };
+      isEditingInspector = false;
+      renderAll();
+    }
+
+    function handleSearch(val) {
+      searchQuery = val;
+      renderTable();
+    }
+
+    function sortBy(key) {
+      if (sortState.key === key) {
+        sortState.asc = !sortState.asc;
+      } else {
+        sortState.key = key;
+        sortState.asc = true;
+      }
+      renderTable();
+    }
+
+    // =========================================================================
+    // RENDER SIDEBAR & CENTER TABLE
+    // =========================================================================
+    function renderSidebar() {
+      const reviewCount = tracks.filter((t) => t.needsReview).length;
+      const recentCount = tracks.filter((t) => t.recent).length;
+
+      document.getElementById('sidebar-filters').innerHTML = `
+        <button onclick="setFilter('all')" class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+          activeFilter.type === 'all'
+            ? 'pill-active-blue text-white'
+            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800/80'
+        }">
+          <span>All Tracks</span>
+          <span class="text-[11px] font-mono opacity-85">${tracks.length}</span>
+        </button>
+
+        <button onclick="setFilter('review')" class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+          activeFilter.type === 'review'
+            ? 'pill-active-amber text-white'
+            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800/80'
+        }">
+          <span>Needs Review</span>
+          <span class="px-1.5 py-0.2 rounded-full text-[10px] font-mono font-semibold ${
+            activeFilter.type === 'review'
+              ? 'bg-white/25 text-white'
+              : reviewCount > 0
+              ? 'bg-amber-500/20 text-amber-700 dark:text-amber-300'
+              : 'bg-slate-200 dark:bg-slate-800 text-slate-500'
+          }">${reviewCount}</span>
+        </button>
+
+        <button onclick="setFilter('recent')" class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+          activeFilter.type === 'recent'
+            ? 'pill-active-blue text-white'
+            : 'text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800/80'
+        }">
+          <span>Recent Imports</span>
+          <span class="text-[11px] font-mono opacity-85">${recentCount}</span>
+        </button>
+      `;
+
+      const artists = [...new Set(tracks.map((t) => t.albumArtist))].sort();
+      document.getElementById('sidebar-artists').innerHTML = artists
+        .map(
+          (aa) => `
+          <button onclick="setFilter('artist', '${aa.replace(/'/g, "\\'")}')" class="w-full text-left truncate px-2.5 py-1.5 rounded-lg text-xs transition-all ${
+            activeFilter.type === 'artist' && activeFilter.value === aa
+              ? 'pill-active-blue text-white font-medium'
+              : 'text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-slate-800/80'
+          }">
+            ${aa}
+          </button>
+        `
+        )
+        .join('');
+    }
+
+    function renderTable() {
+      const filtered = getFilteredTracks();
+      const labelMap = {
+        all: 'All Tracks',
+        review: 'Needs Review Queue',
+        recent: 'Recent Imports',
+        artist: activeFilter.value,
+      };
+      document.getElementById('active-filter-label').textContent = labelMap[activeFilter.type];
+      document.getElementById('track-count').textContent = filtered.length;
+
+      const selected = tracks.find((t) => t.id === selectedTrackId) || filtered[0];
+      if (selected) {
+        const aa = sanitizeSegment(selected.albumArtist, 'Unknown Artist');
+        const al = sanitizeSegment(selected.album, 'Unknown Album');
+        document.getElementById('active-folder-banner').textContent = `~/Music/KidsLibrary/${aa}/${al}/`;
+      }
+
+      const tbody = document.getElementById('track-table-body');
+      tbody.innerHTML = filtered
+        .map((t) => {
+          const isSelected = t.id === selectedTrackId;
+          const isCurrentPlaying = t.id === playingTrackId;
+          return `
+            <tr
+              onclick="selectTrack(${t.id})"
+              ondblclick="playTrackById(${t.id})"
+              class="cursor-pointer transition-colors ${
+                isSelected
+                  ? 'bg-blue-50/90 dark:bg-blue-950/60 text-blue-950 dark:text-blue-100'
+                  : 'hover:bg-slate-50/90 dark:hover:bg-slate-800/45'
+              }"
+            >
+              <td class="py-2.5 px-3 font-mono text-[11px] text-slate-400">
+                ${
+                  isCurrentPlaying && isPlaying
+                    ? `<div class="flex items-end gap-[2px] h-3 w-3.5" title="Now Playing">
+                        <span class="eq-bar"></span>
+                        <span class="eq-bar"></span>
+                        <span class="eq-bar"></span>
+                      </div>`
+                    : isCurrentPlaying
+                    ? '<span class="text-blue-600 dark:text-blue-400 font-bold">&#9654;</span>'
+                    : t.trackNum
+                    ? String(t.trackNum).padStart(2, '0')
+                    : '—'
+                }
+              </td>
+              <td class="py-2.5 px-3 font-medium">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="truncate max-w-[230px]">${t.title}</span>
+                  ${
+                    t.needsReview
+                      ? '<span class="shrink-0 inline-flex items-center px-1.5 py-0.2 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300/60 dark:border-amber-800/60">Needs Review</span>'
+                      : ''
+                  }
+                </div>
+              </td>
+              <td class="py-2.5 px-3 text-slate-600 dark:text-slate-400 truncate max-w-[140px]">${t.artist}</td>
+              <td class="py-2.5 px-3 text-slate-600 dark:text-slate-400 truncate max-w-[140px]">${t.album}</td>
+              <td class="py-2.5 px-3">
+                <span class="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200/70 dark:border-slate-700/70">
+                  ${t.format}
+                </span>
+              </td>
+              <td class="py-2.5 px-3 font-mono text-[11px] text-slate-500 text-right">${formatTime(t.duration)}</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    // =========================================================================
+    // RIGHT INSPECTOR: READ-ONLY VIEW MODE VS. EXPLICIT EDIT MODE
+    // =========================================================================
+    function renderInspector() {
+      const t = tracks.find((item) => item.id === selectedTrackId) || tracks[0];
+      if (!t) return;
+
+      const statusBadge = document.getElementById('inspector-status-badge');
+      if (t.needsReview) {
+        statusBadge.textContent = 'Needs Review';
+        statusBadge.className = 'text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border border-amber-300/70 dark:border-amber-800/60';
+      } else {
+        statusBadge.textContent = 'Organized';
+        statusBadge.className = 'text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-400 border border-emerald-200/70 dark:border-emerald-800/60';
+      }
+
+      const roView = document.getElementById('inspector-readonly-view');
+      const editForm = document.getElementById('inspector-edit-form');
+
+      if (!isEditingInspector) {
+        // SHOW READ-ONLY VIEW (NO INPUTS)
+        roView.classList.remove('hidden');
+        editForm.classList.add('hidden');
+
+        document.getElementById('ro-cover').innerHTML = renderCoverSVG(t.cover);
+        document.getElementById('ro-title').textContent = t.title;
+        document.getElementById('ro-artist').textContent = t.artist;
+        document.getElementById('ro-album').textContent = t.album;
+        document.getElementById('ro-album-artist').textContent = t.albumArtist;
+        document.getElementById('ro-track-num').textContent = t.trackNum ? `Track ${String(t.trackNum).padStart(2, '0')}` : 'Unnumbered';
+        document.getElementById('ro-format-badge').textContent = t.format;
+        document.getElementById('ro-duration').textContent = formatTime(t.duration);
+        document.getElementById('ro-disk-path').textContent = buildDiskPath(t);
+      } else {
+        // SHOW EXPLICIT EDIT MODE
+        roView.classList.add('hidden');
+        editForm.classList.remove('hidden');
+
+        document.getElementById('edit-cover-preview').innerHTML = renderCoverSVG(draftCoverTheme || t.cover);
+        document.getElementById('edit-title').value = t.title;
+        document.getElementById('edit-artist').value = t.artist;
+        document.getElementById('edit-album-artist').value = t.albumArtist;
+        document.getElementById('edit-album').value = t.album;
+        document.getElementById('edit-track-num').value = t.trackNum ?? '';
+        document.getElementById('edit-needs-review').checked = t.needsReview;
+        updateLivePathPreview();
+      }
+    }
+
+    function enterEditMode() {
+      const t = tracks.find((item) => item.id === selectedTrackId);
+      if (!t) return;
+      isEditingInspector = true;
+      draftCoverTheme = t.cover;
+      renderInspector();
+      document.getElementById('edit-title').focus();
+    }
+
+    function cancelEditMode() {
+      isEditingInspector = false;
+      draftCoverTheme = null;
+      renderInspector();
+    }
+
+    function cycleDraftCover() {
+      const keys = Object.keys(COVER_THEMES);
+      const current = draftCoverTheme || 'unsorted';
+      draftCoverTheme = keys[(keys.indexOf(current) + 1) % keys.length];
+      document.getElementById('edit-cover-preview').innerHTML = renderCoverSVG(draftCoverTheme);
+    }
+
+    function updateLivePathPreview() {
+      const t = tracks.find((item) => item.id === selectedTrackId);
+      if (!t) return;
+      const draft = {
+        ...t,
+        title: document.getElementById('edit-title').value,
+        albumArtist: document.getElementById('edit-album-artist').value,
+        album: document.getElementById('edit-album').value,
+        trackNum: parseInt(document.getElementById('edit-track-num').value, 10) || null,
+      };
+      document.getElementById('live-path-preview').textContent = buildDiskPath(draft);
+    }
+
+    function saveInspectorTags(e) {
+      e.preventDefault();
+      const idx = tracks.findIndex((t) => t.id === selectedTrackId);
+      if (idx === -1) return;
+
+      const updatedTitle = document.getElementById('edit-title').value.trim() || 'Untitled';
+      const updatedArtist = document.getElementById('edit-artist').value.trim() || 'Unknown Artist';
+      const updatedAlbumArtist = document.getElementById('edit-album-artist').value.trim() || 'Unknown Artist';
+      const updatedAlbum = document.getElementById('edit-album').value.trim() || 'Unknown Album';
+      const updatedTrackNum = parseInt(document.getElementById('edit-track-num').value, 10) || null;
+      const keepReview = document.getElementById('edit-needs-review').checked;
+
+      let chosenCover = draftCoverTheme || tracks[idx].cover;
+      const alLower = updatedAlbum.toLowerCase();
+      if (chosenCover === 'unsorted') {
+        if (alLower.includes('frozen')) chosenCover = 'frozen';
+        else if (alLower.includes('moana')) chosenCover = 'moana';
+        else if (alLower.includes('cars')) chosenCover = 'cars';
+        else if (alLower.includes('totoro')) chosenCover = 'totoro';
+        else if (alLower.includes('danny')) chosenCover = 'dannygo';
+        else if (alLower.includes('kidz')) chosenCover = 'kidzbop';
+      }
+
+      tracks[idx] = {
+        ...tracks[idx],
+        title: updatedTitle,
+        artist: updatedArtist,
+        albumArtist: updatedAlbumArtist,
+        album: updatedAlbum,
+        trackNum: updatedTrackNum,
+        needsReview: keepReview,
+        cover: chosenCover,
+      };
+
+      isEditingInspector = false;
+      draftCoverTheme = null;
+      renderAll();
+      showToast(`Saved ID3v2.3 tags & moved to ${buildDiskPath(tracks[idx])}`);
+    }
+
+    function selectTrack(id) {
+      if (selectedTrackId !== id) {
+        selectedTrackId = id;
+        isEditingInspector = false;
+        draftCoverTheme = null;
+      }
+      renderTable();
+      renderInspector();
+    }
+
+    function revealSelectedInFinder() {
+      const t = tracks.find((item) => item.id === selectedTrackId) || tracks[0];
+      if (!t) return;
+      const aa = sanitizeSegment(t.albumArtist, 'Unknown Artist');
+      const al = sanitizeSegment(t.album, 'Unknown Album');
+      showToast(`Finder revealed: ~/Music/KidsLibrary/${aa}/${al}/`);
+    }
+
+    // =========================================================================
+    // AUDIO PLAYBACK & TRANSPORT BAR
+    // =========================================================================
+    function renderTransportBar() {
+      const t = tracks.find((item) => item.id === playingTrackId) || tracks[0];
+      if (!t) return;
+
+      document.getElementById('player-cover').innerHTML = renderCoverSVG(t.cover);
+      document.getElementById('player-title').textContent = t.title;
+      document.getElementById('player-artist').textContent = `${t.artist} • ${t.album}`;
+      document.getElementById('time-total').textContent = formatTime(t.duration);
+
+      document.getElementById('btn-play').innerHTML = isPlaying
+        ? '<svg class="w-4 h-4" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M6 4a1 1 0 011 1v10a1 1 0 11-2 0V5a1 1 0 011-1zm8 0a1 1 0 011 1v10a1 1 0 11-2 0V5a1 1 0 011-1z" clip-rule="evenodd"/></svg>'
+        : '<svg class="w-4 h-4 ml-0.5" fill="currentColor" viewBox="0 0 20 20"><path d="M6.3 2.841A1.5 1.5 0 004 4.11V15.89a1.5 1.5 0 002.3 1.269l9.344-5.89a1.5 1.5 0 000-2.538L6.3 2.84z"/></svg>';
+
+      updateProgressUI();
+    }
+
+    function updateProgressUI() {
+      const t = tracks.find((item) => item.id === playingTrackId) || tracks[0];
+      if (!t) return;
+      const pct = Math.min(100, Math.round((currentElapsed / t.duration) * 100));
+      document.getElementById('time-elapsed').textContent = formatTime(currentElapsed);
+      document.getElementById('scrub-bar').value = pct;
+    }
+
+    function togglePlay() {
+      isPlaying = !isPlaying;
+      playSoftFeedbackTone(isPlaying ? 587.33 : 440);
+      clearInterval(playInterval);
+      if (isPlaying) {
+        playInterval = setInterval(() => {
+          const t = tracks.find((item) => item.id === playingTrackId);
+          if (!t) return;
+          currentElapsed += 1;
+          if (currentElapsed >= t.duration) {
+            nextTrack();
+          } else {
+            updateProgressUI();
+          }
+        }, 1000);
+      }
+      renderTransportBar();
+      renderTable();
+    }
+
+    function playTrackById(id) {
+      playingTrackId = id;
+      selectedTrackId = id;
+      isEditingInspector = false;
+      currentElapsed = 0;
+      isPlaying = false;
+      togglePlay();
+      renderInspector();
+    }
+
+    function nextTrack() {
+      const idx = tracks.findIndex((t) => t.id === playingTrackId);
+      const next = tracks[(idx + 1) % tracks.length];
+      if (next) playTrackById(next.id);
+    }
+
+    function prevTrack() {
+      const idx = tracks.findIndex((t) => t.id === playingTrackId);
+      const prev = tracks[(idx - 1 + tracks.length) % tracks.length];
+      if (prev) playTrackById(prev.id);
+    }
+
+    function scrubAudio(pct) {
+      const t = tracks.find((item) => item.id === playingTrackId);
+      if (!t) return;
+      currentElapsed = Math.floor((pct / 100) * t.duration);
+      updateProgressUI();
+    }
+
+    function setVolume(val) {
+      showToast(`Preview volume: ${val}%`);
+    }
+
+    // Spacebar toggles Play/Pause when not typing in an input
+    document.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && !['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
+        e.preventDefault();
+        togglePlay();
+      }
+    });
+
+    // =========================================================================
+    // ADD URL / LOCAL IMPORT MODAL
+    // =========================================================================
+    function openAddModal() {
+      document.getElementById('add-modal').classList.remove('hidden');
+    }
+
+    function closeAddModal() {
+      document.getElementById('add-modal').classList.add('hidden');
+      pendingSampleUrlMeta = null;
+    }
+
+    function fillSampleUrl(url, title, artist) {
+      document.getElementById('url-input').value = url;
+      pendingSampleUrlMeta = { title, artist };
+    }
+
+    function simulateUrlIngest() {
+      const url = document.getElementById('url-input').value.trim();
+      if (!url) {
+        showToast('Paste a YouTube, SoundCloud, or Bandcamp URL first');
+        return;
+      }
+
+      const meta = pendingSampleUrlMeta || {
+        title: 'YouTube Audio Rip (Official Video)',
+        artist: 'YouTube Uploader',
+      };
+
+      const isCleanBandcamp = url.includes('bandcamp');
+      const newTrack = {
+        id: Date.now(),
+        trackNum: isCleanBandcamp ? 1 : null,
+        title: meta.title,
+        artist: meta.artist,
+        albumArtist: isCleanBandcamp ? meta.artist : 'Unsorted Downloads',
+        album: isCleanBandcamp ? 'Game Classics' : 'Unsorted Downloads',
+        duration: 198,
+        format: 'MP3 320k',
+        ext: 'mp3',
+        needsReview: !isCleanBandcamp,
+        recent: true,
+        cover: isCleanBandcamp ? 'cars' : 'unsorted',
+      };
+
+      tracks.unshift(newTrack);
+      selectedTrackId = newTrack.id;
+      isEditingInspector = false;
+      document.getElementById('url-input').value = '';
+      closeAddModal();
+      renderAll();
+      showToast(
+        newTrack.needsReview
+          ? 'Fetched MP3 & flagged "Needs Review" — click Edit Info to organize'
+          : 'Fetched & auto-filed into ~/Music/KidsLibrary'
+      );
+    }
+
+    function simulateLocalImport() {
+      const newTrack = {
+        id: Date.now(),
+        trackNum: 1,
+        title: 'Real Gone',
+        artist: 'Sheryl Crow',
+        albumArtist: 'Pixar',
+        album: 'Cars',
+        duration: 202,
+        format: 'M4A',
+        ext: 'm4a',
+        needsReview: false,
+        recent: true,
+        cover: 'cars',
+      };
+      tracks.unshift(newTrack);
+      selectedTrackId = newTrack.id;
+      isEditingInspector = false;
+      closeAddModal();
+      renderAll();
+      showToast('Imported M4A & resized cover art to 500x500 JPEG');
+    }
+
+    // =========================================================================
+    // INITIALIZE
+    // =========================================================================
+    function renderAll() {
+      renderSidebar();
+      renderTable();
+      renderInspector();
+      renderTransportBar();
+    }
+
+    window.onload = function () {
+      renderAll();
+    };
+  </script>
+</body>
+</html>

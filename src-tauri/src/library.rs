@@ -1,0 +1,123 @@
+use crate::db::{self, Track, TrackUpdate};
+use lofty::{config::WriteOptions, prelude::*, probe::Probe, tag::{ItemKey, Tag}};
+use rusqlite::Connection;
+use std::{fs, path::{Path, PathBuf}, time::{SystemTime, UNIX_EPOCH}};
+use walkdir::WalkDir;
+
+const AUDIO_EXTENSIONS: &[&str] = &["mp3", "m4a", "flac", "wav", "ogg", "aac"];
+
+pub fn library_root() -> Result<PathBuf, String> {
+    let music = dirs::audio_dir().or_else(|| dirs::home_dir().map(|home| home.join("Music"))).ok_or("Could not find your Music folder")?;
+    let root = music.join("JukeJamz");
+    fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    Ok(root)
+}
+
+pub fn scan(conn: &Connection) -> Result<Vec<Track>, String> {
+    let root = library_root()?;
+    for entry in WalkDir::new(&root).into_iter().filter_map(Result::ok).filter(|entry| entry.file_type().is_file()) {
+        let path = entry.path();
+        if is_audio(path) {
+            let track = inspect(path)?;
+            db::upsert(conn, &track)?;
+            ensure_cover_jpg(path);
+        }
+    }
+    db::remove_missing(conn)?;
+    db::list(conn)
+}
+
+pub fn inspect(path: &Path) -> Result<Track, String> {
+    let extension = path.extension().and_then(|value| value.to_str()).unwrap_or("audio").to_lowercase();
+    let stem = path.file_stem().and_then(|value| value.to_str()).unwrap_or("Untitled");
+    let mut title = stem.trim_start_matches(|c: char| c.is_ascii_digit() || c == ' ' || c == '-').to_string();
+    let mut artist = "Unknown Artist".to_string();
+    let mut album_artist = path.parent().and_then(Path::parent).and_then(Path::file_name).and_then(|value| value.to_str()).unwrap_or("Unknown Artist").to_string();
+    let mut album = path.parent().and_then(Path::file_name).and_then(|value| value.to_str()).unwrap_or("Unknown Album").to_string();
+    let mut track_num = None;
+    let mut duration_secs = 0;
+
+    if let Ok(tagged) = Probe::open(path).and_then(|probe| probe.read()) {
+        duration_secs = tagged.properties().duration().as_secs();
+        if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
+            title = tag.title().map(|value| value.to_string()).filter(|value| !value.is_empty()).unwrap_or(title);
+            artist = tag.artist().map(|value| value.to_string()).filter(|value| !value.is_empty()).unwrap_or(artist);
+            album = tag.album().map(|value| value.to_string()).filter(|value| !value.is_empty()).unwrap_or(album);
+            album_artist = tag.get_string(&ItemKey::AlbumArtist).filter(|value| !value.is_empty()).unwrap_or(&album_artist).to_string();
+            track_num = tag.track();
+        }
+    }
+    let noisy = ["official video", "official audio", "lyrics", "lyric video", " 4k", " hd", "sped up", "slowed"].iter().any(|needle| title.to_lowercase().contains(needle));
+    let unsorted = album == "Unsorted Downloads" || album_artist == "Unsorted Downloads";
+    let updated_at = fs::metadata(path).ok().and_then(|meta| meta.modified().ok()).and_then(|time| time.duration_since(UNIX_EPOCH).ok()).map(|duration| duration.as_secs() as i64).unwrap_or_else(now);
+    Ok(Track { id: 0, file_path: path.to_string_lossy().into_owned(), title, artist, album_artist, album, track_num, duration_secs, format: extension.to_uppercase(), tags: vec![], needs_review: noisy || unsorted, updated_at, cover_data_url: None })
+}
+
+pub fn update_and_organize(conn: &Connection, update: TrackUpdate) -> Result<Track, String> {
+    let mut track = db::by_id(conn, update.id)?;
+    let old_path = PathBuf::from(&track.file_path);
+    write_tags(&old_path, &update)?;
+    track.title = update.title;
+    track.artist = update.artist;
+    track.album_artist = update.album_artist;
+    track.album = update.album;
+    track.track_num = update.track_num;
+    track.tags = update.tags;
+    track.needs_review = update.needs_review;
+    let extension = old_path.extension().and_then(|value| value.to_str()).unwrap_or("mp3");
+    let new_path = canonical_path(&track, extension)?;
+    if new_path != old_path {
+        if let Some(parent) = new_path.parent() { fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
+        if new_path.exists() { return Err(format!("A file already exists at {}", new_path.display())); }
+        fs::rename(&old_path, &new_path).map_err(|e| e.to_string())?;
+        cleanup_empty_parents(old_path.parent());
+    }
+    track.file_path = new_path.to_string_lossy().into_owned();
+    track.updated_at = now();
+    db::apply_update(conn, &track)?;
+    db::by_id(conn, track.id)
+}
+
+pub fn import_files(conn: &Connection, paths: Vec<String>) -> Result<Vec<Track>, String> {
+    let staging = library_root()?.join("Unsorted Downloads").join("Unsorted Downloads");
+    fs::create_dir_all(&staging).map_err(|e| e.to_string())?;
+    for raw in paths {
+        let source = PathBuf::from(raw);
+        if source.is_file() && is_audio(&source) {
+            let name = source.file_name().ok_or("Invalid file name")?;
+            let destination = unique_path(&staging.join(name));
+            fs::copy(&source, destination).map_err(|e| e.to_string())?;
+        }
+    }
+    scan(conn)
+}
+
+fn write_tags(path: &Path, update: &TrackUpdate) -> Result<(), String> {
+    let mut tagged = Probe::open(path).and_then(|probe| probe.read()).map_err(|e| e.to_string())?;
+    if tagged.primary_tag().is_none() {
+        let tag_type = tagged.primary_tag_type();
+        tagged.insert_tag(Tag::new(tag_type));
+    }
+    let tag = tagged.primary_tag_mut().ok_or("This audio format does not support editable tags")?;
+    tag.set_title(update.title.clone());
+    tag.set_artist(update.artist.clone());
+    tag.set_album(update.album.clone());
+    if let Some(number) = update.track_num { tag.set_track(number); } else { tag.remove_key(&ItemKey::TrackNumber); }
+    tag.insert_text(ItemKey::AlbumArtist, update.album_artist.clone());
+    tag.save_to_path(path, WriteOptions::new()).map_err(|e| e.to_string())
+}
+
+fn canonical_path(track: &Track, extension: &str) -> Result<PathBuf, String> {
+    let prefix = track.track_num.map(|number| format!("{:02} - ", number)).unwrap_or_default();
+    Ok(library_root()?.join(sanitize(&track.album_artist, "Unknown Artist")).join(sanitize(&track.album, "Unknown Album")).join(format!("{}{}.{}", prefix, sanitize(&track.title, "Untitled"), extension.to_lowercase())))
+}
+
+fn sanitize(value: &str, fallback: &str) -> String {
+    let cleaned = value.chars().map(|c| if "/\\:*?\"<>|".contains(c) { '-' } else { c }).collect::<String>().trim().trim_end_matches('.').to_string();
+    if cleaned.is_empty() { fallback.into() } else { cleaned }
+}
+fn is_audio(path: &Path) -> bool { path.extension().and_then(|value| value.to_str()).map(|ext| AUDIO_EXTENSIONS.contains(&ext.to_lowercase().as_str())).unwrap_or(false) }
+fn unique_path(path: &Path) -> PathBuf { if !path.exists() { return path.to_path_buf(); } let parent = path.parent().unwrap_or(Path::new(".")); let stem = path.file_stem().and_then(|v| v.to_str()).unwrap_or("track"); let ext = path.extension().and_then(|v| v.to_str()).unwrap_or("mp3"); for n in 2..1000 { let candidate = parent.join(format!("{} {}.{}", stem, n, ext)); if !candidate.exists() { return candidate; } } path.to_path_buf() }
+fn cleanup_empty_parents(start: Option<&Path>) { let Ok(root) = library_root() else { return; }; let mut current = start.map(Path::to_path_buf); while let Some(path) = current { if path == root || !path.starts_with(&root) { break; } if fs::read_dir(&path).ok().and_then(|mut entries| entries.next()).is_none() { let _ = fs::remove_dir(&path); current = path.parent().map(Path::to_path_buf); } else { break; } } }
+fn ensure_cover_jpg(path: &Path) { let Some(album_dir) = path.parent() else { return; }; let cover_path = album_dir.join("cover.jpg"); if cover_path.exists() { return; } let Ok(tagged) = Probe::open(path).and_then(|p| p.read()) else { return; }; let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) else { return; }; let Some(picture) = tag.pictures().first() else { return; }; let Ok(image) = image::load_from_memory(picture.data()) else { return; }; let thumb = image.thumbnail(500, 500).to_rgb8(); let _ = thumb.save_with_format(cover_path, image::ImageFormat::Jpeg); }
+fn now() -> i64 { SystemTime::now().duration_since(UNIX_EPOCH).map(|value| value.as_secs() as i64).unwrap_or(0) }
