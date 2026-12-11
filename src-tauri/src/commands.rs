@@ -23,9 +23,14 @@ pub fn import_local_files(state: State<AppState>, paths: Vec<String>) -> Result<
     library::import_files(&db, paths)
 }
 #[tauri::command]
-pub fn ingest_url(state: State<AppState>, url: String) -> Result<Vec<Track>, String> {
-    let db = state.db.lock().map_err(|_| "Database lock failed")?;
-    ingest::from_url(&db, &url)
+pub async fn ingest_url(state: State<'_, AppState>, url: String) -> Result<Vec<Track>, String> {
+    let database = std::sync::Arc::clone(&state.db);
+    tauri::async_runtime::spawn_blocking(move || {
+        let db = database.lock().map_err(|_| "Database lock failed")?;
+        ingest::from_url(&db, &url)
+    })
+    .await
+    .map_err(|error| format!("Download task failed: {error}"))?
 }
 #[tauri::command]
 pub fn reveal_in_finder(target_path: Option<String>) -> Result<(), String> {

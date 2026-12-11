@@ -5,10 +5,10 @@ mod library;
 mod runtime;
 
 use rusqlite::Connection;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
-pub struct AppState { db: Mutex<Connection> }
+pub struct AppState { db: Arc<Mutex<Connection>> }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -19,7 +19,7 @@ pub fn run() {
             let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
             let connection = db::init(&data_dir.join("jukejamz.sqlite3"))?;
             let _ = library::scan(&connection);
-            app.manage(AppState { db: Mutex::new(connection) });
+            app.manage(AppState { db: Arc::new(Mutex::new(connection)) });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![commands::list_tracks, commands::rescan_library, commands::save_track_tags, commands::import_local_files, commands::ingest_url, commands::reveal_in_finder])

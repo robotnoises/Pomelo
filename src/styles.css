@@ -30,4 +30,6 @@
 .equalizer i { width: 2.5px; height: 30%; border-radius: 999px; background: #60a5fa; animation: eq-bounce .75s ease-in-out infinite; }
 .equalizer i:nth-child(2) { animation-delay: .2s; }.equalizer i:nth-child(3) { animation-delay: .4s; }
 @keyframes eq-bounce { 0%,100% { height: 25%; } 50% { height: 100%; } }
+.download-progress { animation: download-slide 1.2s ease-in-out infinite; }
+@keyframes download-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(310%); } }
 ::-webkit-scrollbar { width: 7px; height: 7px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { border-radius: 999px; background: rgba(100,116,139,.5); } ::-webkit-scrollbar-thumb:hover { background: rgba(100,116,139,.75); }

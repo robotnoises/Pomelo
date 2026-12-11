@@ -23,6 +23,7 @@ export type LibraryFilter =
   | { type: 'all' }
   | { type: 'review' }
   | { type: 'recent' }
+  | { type: 'downloads' }
   | { type: 'artist'; value: string }
   | { type: 'tag'; value: string };
 
@@ -30,4 +31,11 @@ export type IngestProgress = {
   stage: string;
   message: string;
   percent: number | null;
+};
+
+export type DownloadJob = {
+  id: string;
+  source: string;
+  status: 'preparing' | 'downloading';
+  startedAt: number;
 };
