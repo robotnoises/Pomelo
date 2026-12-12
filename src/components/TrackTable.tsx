@@ -9,11 +9,17 @@ const time = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds 
 const ROW_HEIGHT = 48;
 const HEADER_HEIGHT = 40;
 const OVERSCAN = 8;
+const COLUMN_LABELS = ['Track number', 'Title', 'Artist', 'Album', 'Format', 'Time'];
+const DEFAULT_COLUMN_WIDTHS = [6, 24, 23, 23, 14, 10];
+const MIN_COLUMN_WIDTHS = [48, 140, 120, 120, 88, 72];
 
 export function TrackTable({ tracks, selectedId, playingId, isPlaying, filterLabel = 'All Tracks', onSelect, onPlay }: Props) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
+  const resizeRef = useRef<{ index: number; startX: number; startWidths: number[]; tableWidth: number } | null>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(480);
+  const [columnWidths, setColumnWidths] = useState<number[]>(readColumnWidths);
   useEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
@@ -24,6 +30,31 @@ export function TrackTable({ tracks, selectedId, playingId, isPlaying, filterLab
     return () => observer.disconnect();
   }, []);
   useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = 0; setScrollTop(0); }, [tracks]);
+  useEffect(() => { localStorage.setItem('jukejamz.trackColumnWidths', JSON.stringify(columnWidths)); }, [columnWidths]);
+  const startResize = (event: React.PointerEvent<HTMLDivElement>, index: number) => {
+    event.preventDefault();
+    const tableWidth = tableRef.current?.getBoundingClientRect().width ?? 1;
+    resizeRef.current = { index, startX: event.clientX, startWidths: columnWidths, tableWidth };
+    event.currentTarget.setPointerCapture(event.pointerId);
+    document.body.style.cursor = 'ew-resize';
+    document.body.style.userSelect = 'none';
+  };
+  const moveResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    const resize = resizeRef.current;
+    if (!resize) return;
+    const deltaPercent = ((event.clientX - resize.startX) / resize.tableWidth) * 100;
+    setColumnWidths(resizeColumns(resize.startWidths, resize.index, deltaPercent, resize.tableWidth));
+  };
+  const finishResize = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
+    resizeRef.current = null;
+    document.body.style.cursor = '';
+    document.body.style.userSelect = '';
+  };
+  const nudgeResize = (index: number, direction: number) => {
+    const tableWidth = tableRef.current?.getBoundingClientRect().width ?? 1;
+    setColumnWidths((widths) => resizeColumns(widths, index, direction, tableWidth));
+  };
   const start = Math.max(0, Math.floor(Math.max(0, scrollTop - HEADER_HEIGHT) / ROW_HEIGHT) - OVERSCAN);
   const end = Math.min(tracks.length, Math.ceil((scrollTop + viewportHeight) / ROW_HEIGHT) + OVERSCAN);
   const visibleTracks = tracks.slice(start, end);
@@ -32,8 +63,9 @@ export function TrackTable({ tracks, selectedId, playingId, isPlaying, filterLab
   return <section className="mac-content relative flex min-w-0 flex-1 flex-col overflow-hidden">
     <div className="flex h-12 shrink-0 items-center border-b border-slate-800 px-4"><div className="flex items-baseline gap-2"><strong className="text-[13px] font-medium text-slate-100">{filterLabel}</strong><span className="font-mono text-xs text-slate-500">{tracks.length} {tracks.length === 1 ? 'track' : 'tracks'}</span></div></div>
     <div ref={scrollRef} className="min-h-0 flex-1 overflow-auto" onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}>
-      <Table className="table-fixed">
-        <TableHeader className="sticky top-0 z-10 bg-slate-800/95 backdrop-blur"><TableRow className="border-slate-800 hover:bg-transparent"><TableHead className="w-14">#</TableHead><TableHead className="w-[calc((100%_-_15.5rem)/3)]">Title</TableHead><TableHead className="w-[calc((100%_-_15.5rem)/3)]">Artist</TableHead><TableHead className="w-[calc((100%_-_15.5rem)/3)]">Album</TableHead><TableHead className="w-28">Format</TableHead><TableHead className="w-20 text-right">Time</TableHead></TableRow></TableHeader>
+      <Table ref={tableRef} className="min-w-[760px] table-fixed">
+        <colgroup>{columnWidths.map((width, index) => <col key={COLUMN_LABELS[index]} style={{ width: `${width}%` }}/>)}</colgroup>
+        <TableHeader className="sticky top-0 z-10 bg-slate-800/95 backdrop-blur"><TableRow className="border-slate-800 hover:bg-transparent"><ResizableHead index={0} label="#" columnWidths={columnWidths} onPointerDown={startResize} onPointerMove={moveResize} onPointerEnd={finishResize} onNudge={nudgeResize}/><ResizableHead index={1} label="Title" columnWidths={columnWidths} onPointerDown={startResize} onPointerMove={moveResize} onPointerEnd={finishResize} onNudge={nudgeResize}/><ResizableHead index={2} label="Artist" columnWidths={columnWidths} onPointerDown={startResize} onPointerMove={moveResize} onPointerEnd={finishResize} onNudge={nudgeResize}/><ResizableHead index={3} label="Album" columnWidths={columnWidths} onPointerDown={startResize} onPointerMove={moveResize} onPointerEnd={finishResize} onNudge={nudgeResize}/><ResizableHead index={4} label="Format" columnWidths={columnWidths} onPointerDown={startResize} onPointerMove={moveResize} onPointerEnd={finishResize} onNudge={nudgeResize}/><TableHead className="text-right">Time</TableHead></TableRow></TableHeader>
         <TableBody>{topSpacer > 0 && <tr aria-hidden="true"><td colSpan={6} style={{ height: topSpacer, padding: 0, border: 0 }}/></tr>}{visibleTracks.map((track, index) => { const selectedRow = selectedId === track.id; const current = playingId === track.id; return <TableRow key={track.id} aria-rowindex={start + index + 2} onClick={() => onSelect(track)} onDoubleClick={() => onPlay(track)} className={cn('cursor-default text-slate-400 hover:bg-slate-800/45', selectedRow && 'bg-slate-800/70 text-slate-100 hover:bg-slate-800')}>
           <TableCell className="font-mono text-xs text-slate-500">{current ? (isPlaying ? <span className="equalizer"><i/><i/><i/></span> : <Play className="h-3 w-3 fill-blue-400 text-blue-400"/>) : track.trackNum ? String(track.trackNum).padStart(2,'0') : '—'}</TableCell>
           <TableCell><span className="block truncate font-medium text-slate-100">{track.title}</span></TableCell>
@@ -43,4 +75,31 @@ export function TrackTable({ tracks, selectedId, playingId, isPlaying, filterLab
     </div>
     {!tracks.length && <div className="absolute inset-x-0 bottom-0 top-[88px] flex flex-col items-center justify-center text-center"><Disc3 className="mb-4 h-10 w-10 text-slate-700" strokeWidth={1.25}/><strong className="text-sm font-semibold text-slate-200">No tracks found</strong><span className="mt-1 text-xs text-slate-500">Try another filter or add music to your library.</span></div>}
   </section>;
+}
+
+function ResizableHead({ index, label, columnWidths, onPointerDown, onPointerMove, onPointerEnd, onNudge }: { index: number; label: string; columnWidths: number[]; onPointerDown: (event: React.PointerEvent<HTMLDivElement>, index: number) => void; onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => void; onPointerEnd: (event: React.PointerEvent<HTMLDivElement>) => void; onNudge: (index: number, direction: number) => void }) {
+  return <TableHead className="relative select-none">
+    {label}
+    {index < columnWidths.length - 1 && <div role="separator" aria-label={`Resize ${COLUMN_LABELS[index]} and ${COLUMN_LABELS[index + 1]} columns`} aria-orientation="vertical" tabIndex={0} className="group absolute -right-1 top-0 z-20 flex h-full w-2 cursor-ew-resize touch-none items-center justify-center outline-none" onPointerDown={(event) => onPointerDown(event, index)} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd} onLostPointerCapture={onPointerEnd} onKeyDown={(event) => { if (event.key === 'ArrowLeft') { event.preventDefault(); onNudge(index, -1); } if (event.key === 'ArrowRight') { event.preventDefault(); onNudge(index, 1); } }}>
+      <span className="h-4 w-px bg-slate-500/35 transition-colors group-hover:bg-slate-400/70 group-focus-visible:bg-blue-400"/>
+    </div>}
+  </TableHead>;
+}
+
+function resizeColumns(widths: number[], index: number, deltaPercent: number, tableWidth: number): number[] {
+  const next = [...widths];
+  const minimumCurrent = (MIN_COLUMN_WIDTHS[index] / tableWidth) * 100;
+  const minimumNext = (MIN_COLUMN_WIDTHS[index + 1] / tableWidth) * 100;
+  const clampedDelta = Math.max(minimumCurrent - widths[index], Math.min(widths[index + 1] - minimumNext, deltaPercent));
+  next[index] = widths[index] + clampedDelta;
+  next[index + 1] = widths[index + 1] - clampedDelta;
+  return next;
+}
+
+function readColumnWidths(): number[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem('jukejamz.trackColumnWidths') ?? 'null') as unknown;
+    if (Array.isArray(stored) && stored.length === DEFAULT_COLUMN_WIDTHS.length && stored.every((width) => typeof width === 'number' && Number.isFinite(width))) return stored;
+  } catch { /* Use defaults when saved widths are unavailable. */ }
+  return DEFAULT_COLUMN_WIDTHS;
 }

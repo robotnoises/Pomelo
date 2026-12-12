@@ -27,26 +27,30 @@ export function Sidebar({ tracks, filter, activeDownloads = 0, searching = false
   const unsortedCount = tracks.filter((track) => !track.artist.trim() || !track.albumArtist.trim()).length;
   const recentCount = tracks.filter((track) => Date.now() / 1000 - track.updatedAt < 86400 * 7).length;
   const isMac = navigator.platform.toLowerCase().includes('mac');
-  return <aside className="mac-sidebar flex w-[280px] shrink-0 flex-col border-r border-slate-800 p-4">
-    {onOpenSearch && onRevealLibrary && onAdd && <TooltipProvider delayDuration={900}>
-      <div className="mb-4 grid h-9 shrink-0 grid-cols-3 gap-px overflow-hidden rounded-lg border border-slate-800 bg-slate-800">
-        <SidebarAction label="Search library" shortcut={isMac ? '⌘F' : 'Ctrl F'} keyShortcuts="Meta+F Control+F" active={searching} onClick={onOpenSearch}><Search/></SidebarAction>
-        <SidebarAction label="Reveal library in Finder" shortcut={isMac ? '⌘O' : 'Ctrl O'} keyShortcuts="Meta+O Control+O" onClick={onRevealLibrary}><FolderOpen/></SidebarAction>
-        <SidebarAction label="Add music" shortcut={isMac ? '⌘A' : 'Ctrl A'} keyShortcuts="Meta+A Control+A" accent onClick={onAdd}><Plus/></SidebarAction>
-      </div>
-    </TooltipProvider>}
+  return <aside className="mac-sidebar flex w-[280px] shrink-0 flex-col border-r border-slate-800">
+    <div className="flex h-12 shrink-0 items-center border-b border-slate-800 px-4">
+      {onOpenSearch && onRevealLibrary && onAdd && <TooltipProvider delayDuration={900}>
+        <div className="grid h-9 w-full grid-cols-3 gap-px overflow-hidden rounded-lg border border-slate-800 bg-slate-800">
+          <SidebarAction label="Search library" shortcut={isMac ? '⌘F' : 'Ctrl F'} keyShortcuts="Meta+F Control+F" active={searching} onClick={onOpenSearch}><Search/></SidebarAction>
+          <SidebarAction label="Reveal library in Finder" shortcut={isMac ? '⌘O' : 'Ctrl O'} keyShortcuts="Meta+O Control+O" onClick={onRevealLibrary}><FolderOpen/></SidebarAction>
+          <SidebarAction label="Add music" shortcut={isMac ? '⌘A' : 'Ctrl A'} keyShortcuts="Meta+A Control+A" accent onClick={onAdd}><Plus/></SidebarAction>
+        </div>
+      </TooltipProvider>}
+    </div>
     <ScrollArea className="min-h-0 flex-1">
-      <SectionLabel>Library</SectionLabel>
-      <nav className="space-y-1">
-        <SideButton label="All Tracks" count={tracks.length} selected={active(filter, 'all')} onClick={() => onFilter({ type: 'all' })}/>
-        <SideButton label="Unsorted Tracks" count={unsortedCount} selected={active(filter, 'unsorted')} onClick={() => onFilter({ type: 'unsorted' })}/>
-        <SideButton label="Recent Imports" count={recentCount} selected={active(filter, 'recent')} onClick={() => onFilter({ type: 'recent' })}/>
-        {activeDownloads > 0 && <SideButton label="Downloads" count={activeDownloads} live selected={active(filter, 'downloads')} onClick={() => onFilter({ type: 'downloads' })}/>} 
-      </nav>
-      <SectionLabel className="mt-6">Album artists</SectionLabel>
-      <nav className="space-y-0.5 pb-4">
-        {artistAlbums.map(({ artist, albums }) => <ArtistAlbums key={artist} artist={artist} albums={albums} open={expandedArtists.has(artist)} filter={filter} onOpenChange={(open) => setExpandedArtists((current) => { const next = new Set(current); if (open) next.add(artist); else next.delete(artist); return next; })} onFilter={onFilter}/>) }
-      </nav>
+      <div className="p-4">
+        <SectionLabel>Library</SectionLabel>
+        <nav className="space-y-1">
+          <SideButton label="All Tracks" count={tracks.length} selected={active(filter, 'all')} onClick={() => onFilter({ type: 'all' })}/>
+          <SideButton label="Unsorted Tracks" count={unsortedCount} selected={active(filter, 'unsorted')} onClick={() => onFilter({ type: 'unsorted' })}/>
+          <SideButton label="Recent Imports" count={recentCount} selected={active(filter, 'recent')} onClick={() => onFilter({ type: 'recent' })}/>
+          {activeDownloads > 0 && <SideButton label="Downloads" count={activeDownloads} live selected={active(filter, 'downloads')} onClick={() => onFilter({ type: 'downloads' })}/>} 
+        </nav>
+        <SectionLabel className="mt-6">Album artists</SectionLabel>
+        <nav className="space-y-0.5 pb-4">
+          {artistAlbums.map(({ artist, albums }) => <ArtistAlbums key={artist} artist={artist} albums={albums} open={expandedArtists.has(artist)} filter={filter} onOpenChange={(open) => setExpandedArtists((current) => { const next = new Set(current); if (open) next.add(artist); else next.delete(artist); return next; })} onFilter={onFilter}/>) }
+        </nav>
+      </div>
     </ScrollArea>
   </aside>;
 }
