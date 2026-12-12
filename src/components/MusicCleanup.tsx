@@ -1,0 +1,672 @@
+import {
+    ArrowLeft,
+    ArrowRight,
+    Check,
+    Database,
+    Disc3,
+    ExternalLink,
+    Image,
+    LoaderCircle,
+    Music2,
+    PencilLine,
+    WandSparkles,
+} from "lucide-react"
+import { useEffect, useState } from "react"
+import { Button } from "./ui/button"
+import { Checkbox } from "./ui/checkbox"
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from "./ui/dialog"
+import { Input } from "./ui/input"
+
+export type CleanupTrack = {
+    id: number
+    title: string
+    artist: string
+    duration: string
+    selected?: boolean
+}
+
+export type CleanupSuggestion = {
+    album: string
+    albumArtist: string
+    release: string
+    sourceUrl?: string
+    artworkUrl?: string
+    libraryMatchCount: number
+    confidence: "Strong match" | "Likely match"
+    tracks: Array<{
+        id: number
+        beforeTitle: string
+        title: string
+        artist: string
+        trackNumber: number
+    }>
+}
+
+type ConfirmationProps = {
+    open: boolean
+    scopeLabel: string
+    trackCount: number
+    onOpenChange: (open: boolean) => void
+    onConfirm: () => void
+}
+
+export function AbracadabraButton({ onClick }: { onClick?: () => void }) {
+    return (
+        <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Find metadata suggestions"
+            title="Find metadata suggestions"
+            onClick={onClick}
+        >
+            <WandSparkles />
+        </Button>
+    )
+}
+
+export function CleanupConfirmationDialog({
+    open,
+    scopeLabel,
+    trackCount,
+    onOpenChange,
+    onConfirm,
+}: ConfirmationProps) {
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-w-lg">
+                <DialogHeader className="px-6 py-5">
+                    <DialogTitle className="flex items-center gap-2 text-base">
+                        <WandSparkles className="h-5 w-5 text-blue-400" />
+                        Abracadabra?
+                    </DialogTitle>
+                    <DialogDescription className="mt-2 leading-5">
+                        Find better metadata and artwork for this view with
+                        MusicBrainz
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-5 p-6">
+                    <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+                        <span className="block text-xs text-slate-500">
+                            Current view
+                        </span>
+                        <div className="mt-1 flex items-baseline justify-between gap-4">
+                            <strong className="text-sm font-medium text-slate-100">
+                                {scopeLabel}
+                            </strong>
+                            <span className="font-mono text-xs text-slate-400">
+                                {trackCount} tracks
+                            </span>
+                        </div>
+                    </div>
+                    <p className="text-[13px] leading-5 text-slate-400">
+                        Review each suggestion before applying any changes
+                    </p>
+                    <div className="flex justify-end gap-2">
+                        <Button onClick={() => onOpenChange(false)}>
+                            Cancel
+                        </Button>
+                        <Button variant="primary" onClick={onConfirm}>
+                            <WandSparkles />
+                            Find suggestions
+                        </Button>
+                    </div>
+                </div>
+            </DialogContent>
+        </Dialog>
+    )
+}
+
+type ProgressProps = {
+    open: boolean
+    scopeLabel: string
+    completed: number
+    total: number
+    currentTrack?: string
+    onOpenChange: (open: boolean) => void
+    onCancel: () => void
+}
+
+export function CleanupProgressDialog({
+    open,
+    scopeLabel,
+    completed,
+    total,
+    currentTrack,
+    onOpenChange,
+    onCancel,
+}: ProgressProps) {
+    const percent = total === 0 ? 0 : Math.round((completed / total) * 100)
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-w-lg" showClose={false}>
+                <DialogHeader className="px-6 py-5">
+                    <DialogTitle className="flex items-center gap-2 text-base">
+                        <LoaderCircle className="h-5 w-5 animate-spin text-blue-400" />
+                        Finding suggestions
+                    </DialogTitle>
+                    <DialogDescription>
+                        Checking {scopeLabel} against MusicBrainz
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-5 p-6">
+                    <div>
+                        <div className="mb-2 flex justify-between text-xs">
+                            <span className="truncate pr-4 text-slate-400">
+                                {currentTrack || "Preparing tracks…"}
+                            </span>
+                            <span className="font-mono text-slate-500">
+                                {completed}/{total}
+                            </span>
+                        </div>
+                        <div className="h-1.5 overflow-hidden rounded-full bg-slate-800">
+                            <div
+                                className="h-full rounded-full bg-blue-500 transition-[width]"
+                                style={{ width: `${percent}%` }}
+                            />
+                        </div>
+                    </div>
+                    <div className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
+                        <Database className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />
+                        <p className="text-xs leading-5 text-slate-500">
+                            Matching albums already in your library are
+                            preferred
+                        </p>
+                    </div>
+                    <div className="flex justify-end">
+                        <Button onClick={onCancel}>Cancel</Button>
+                    </div>
+                </div>
+            </DialogContent>
+        </Dialog>
+    )
+}
+
+type SuggestionProps = {
+    open: boolean
+    suggestion: CleanupSuggestion
+    position: number
+    total: number
+    decision?: "accepted" | "skipped"
+    onOpenChange: (open: boolean) => void
+    onPrevious: () => void
+    onNext: () => void
+    onAccept: () => void
+    onSkip: () => void
+    onReview: () => void
+}
+
+export function SuggestionReviewDialog({
+    open,
+    suggestion,
+    position,
+    total,
+    decision,
+    onOpenChange,
+    onPrevious,
+    onNext,
+    onAccept,
+    onSkip,
+    onReview,
+}: SuggestionProps) {
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-w-3xl" showClose={false}>
+                <ReviewHeader
+                    position={position}
+                    total={total}
+                    approved={decision === "accepted" ? 1 : 0}
+                />
+                <div className="p-6">
+                    <div className="flex gap-5">
+                        <ArtworkPreview
+                            album={suggestion.album}
+                            artworkUrl={suggestion.artworkUrl}
+                        />
+                        <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="rounded-md border border-emerald-500/25 bg-emerald-500/10 px-2 py-1 text-[11px] font-medium text-emerald-300">
+                                    {suggestion.confidence}
+                                </span>
+                                {suggestion.libraryMatchCount > 0 && (
+                                    <span className="rounded-md border border-blue-500/25 bg-blue-500/10 px-2 py-1 text-[11px] text-blue-300">
+                                        {suggestion.libraryMatchCount} library
+                                        tracks agree
+                                    </span>
+                                )}
+                            </div>
+                            <h2 className="mt-3 text-xl font-semibold tracking-tight text-slate-50">
+                                Set album to “{suggestion.album}”
+                            </h2>
+                            <p className="mt-1 text-[13px] text-slate-400">
+                                {suggestion.albumArtist} · {suggestion.release}
+                            </p>
+                            <div className="mt-4 flex items-center gap-4 text-xs text-slate-500">
+                                <span className="flex items-center gap-1.5">
+                                    <Music2 className="h-3.5 w-3.5" />
+                                    {suggestion.tracks.length} tracks
+                                </span>
+                                <span className="flex items-center gap-1.5">
+                                    <Image className="h-3.5 w-3.5" />
+                                    Replace artwork
+                                </span>
+                                {suggestion.sourceUrl && (
+                                    <a
+                                        href={suggestion.sourceUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="flex items-center gap-1 text-blue-400 hover:text-blue-300"
+                                    >
+                                        MusicBrainz
+                                        <ExternalLink className="h-3 w-3" />
+                                    </a>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                    <div className="mt-6 overflow-hidden rounded-xl border border-slate-800">
+                        <div className="grid grid-cols-[42px_minmax(0,1fr)_minmax(0,1fr)] border-b border-slate-800 bg-slate-950/50 px-3 py-2 text-[11px] font-medium text-slate-500">
+                            <span>#</span>
+                            <span>Current</span>
+                            <span>Suggested</span>
+                        </div>
+                        <div className="max-h-56 overflow-y-auto">
+                            {suggestion.tracks.map((track) => (
+                                <div
+                                    key={track.id}
+                                    className="grid grid-cols-[42px_minmax(0,1fr)_minmax(0,1fr)] items-center border-b border-slate-800/70 px-3 py-3 text-[13px] last:border-0"
+                                >
+                                    <span className="font-mono text-slate-500">
+                                        {String(track.trackNumber).padStart(
+                                            2,
+                                            "0",
+                                        )}
+                                    </span>
+                                    <span className="truncate pr-5 text-slate-500 line-through decoration-slate-700">
+                                        {track.beforeTitle}
+                                    </span>
+                                    <span className="truncate text-slate-200">
+                                        {track.title}
+                                        <span className="ml-2 text-xs text-slate-500">
+                                            {track.artist}
+                                        </span>
+                                    </span>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+                <ReviewFooter
+                    position={position}
+                    total={total}
+                    decision={decision}
+                    onPrevious={onPrevious}
+                    onNext={onNext}
+                    onAccept={onAccept}
+                    onSkip={onSkip}
+                    onReview={onReview}
+                />
+            </DialogContent>
+        </Dialog>
+    )
+}
+
+type UnmatchedProps = {
+    open: boolean
+    tracks: CleanupTrack[]
+    position: number
+    total: number
+    onOpenChange: (open: boolean) => void
+    onPrevious: () => void
+    onStage: (values: { album: string; albumArtist: string }) => void
+    onSkip: () => void
+    onReview: () => void
+}
+
+export function UnmatchedTracksDialog({
+    open,
+    tracks,
+    position,
+    total,
+    onOpenChange,
+    onPrevious,
+    onStage,
+    onSkip,
+    onReview,
+}: UnmatchedProps) {
+    const [selected, setSelected] = useState(() =>
+        tracks.map((track) => track.id),
+    )
+    const [album, setAlbum] = useState("")
+    const [albumArtist, setAlbumArtist] = useState("")
+
+    useEffect(() => {
+        setSelected(tracks.map((track) => track.id))
+    }, [tracks])
+
+    const toggleTrack = (id: number) => {
+        setSelected((ids) =>
+            ids.includes(id)
+                ? ids.filter((trackId) => trackId !== id)
+                : [...ids, id],
+        )
+    }
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-w-3xl" showClose={false}>
+                <ReviewHeader position={position} total={total} approved={0} />
+                <div className="p-6">
+                    <div className="flex items-start gap-4">
+                        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-500/10 text-amber-300">
+                            <PencilLine className="h-5 w-5" />
+                        </div>
+                        <div>
+                            <h2 className="text-xl font-semibold tracking-tight text-slate-50">
+                                {tracks.length} tracks need your help
+                            </h2>
+                            <p className="mt-1 max-w-xl text-[13px] leading-5 text-slate-400">
+                                We couldn’t match these tracks to an album.
+                                Select related tracks and add their shared album
+                                details
+                            </p>
+                        </div>
+                    </div>
+                    <div className="mt-6 grid grid-cols-[minmax(0,1fr)_280px] gap-5">
+                        <div className="overflow-hidden rounded-xl border border-slate-800">
+                            {tracks.map((track) => (
+                                <label
+                                    key={track.id}
+                                    className="flex cursor-pointer items-center gap-3 border-b border-slate-800 px-3 py-3 last:border-0 hover:bg-slate-800/30"
+                                >
+                                    <Checkbox
+                                        checked={selected.includes(track.id)}
+                                        onCheckedChange={() =>
+                                            toggleTrack(track.id)
+                                        }
+                                    />
+                                    <span className="min-w-0 flex-1">
+                                        <strong className="block truncate text-[13px] font-medium text-slate-200">
+                                            {track.title}
+                                        </strong>
+                                        <span className="block truncate text-xs text-slate-500">
+                                            {track.artist || "Unknown artist"}
+                                        </span>
+                                    </span>
+                                    <span className="font-mono text-xs text-slate-600">
+                                        {track.duration}
+                                    </span>
+                                </label>
+                            ))}
+                        </div>
+                        <div className="space-y-4 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
+                            <div>
+                                <label
+                                    htmlFor="bulk-album"
+                                    className="mb-1.5 block text-xs font-medium text-slate-400"
+                                >
+                                    Album
+                                </label>
+                                <Input
+                                    id="bulk-album"
+                                    value={album}
+                                    onChange={(event) =>
+                                        setAlbum(event.target.value)
+                                    }
+                                    placeholder="Album name"
+                                />
+                            </div>
+                            <div>
+                                <label
+                                    htmlFor="bulk-album-artist"
+                                    className="mb-1.5 block text-xs font-medium text-slate-400"
+                                >
+                                    Album artist
+                                </label>
+                                <Input
+                                    id="bulk-album-artist"
+                                    value={albumArtist}
+                                    onChange={(event) =>
+                                        setAlbumArtist(event.target.value)
+                                    }
+                                    placeholder="Album artist"
+                                />
+                            </div>
+                            <Button
+                                className="w-full"
+                                variant="primary"
+                                disabled={
+                                    selected.length === 0 ||
+                                    !album.trim() ||
+                                    !albumArtist.trim()
+                                }
+                                onClick={() => onStage({ album, albumArtist })}
+                            >
+                                <Check />
+                                Accept for {selected.length} tracks
+                            </Button>
+                        </div>
+                    </div>
+                </div>
+                <div className="flex items-center justify-between border-t border-slate-800 bg-slate-950/30 px-6 py-4">
+                    <Button onClick={onPrevious} disabled={position === 1}>
+                        <ArrowLeft />
+                        Previous
+                    </Button>
+                    <div className="flex gap-2">
+                        <Button variant="ghost" onClick={onSkip}>
+                            Skip
+                        </Button>
+                        <Button onClick={onReview}>
+                            Review accepted changes
+                        </Button>
+                    </div>
+                </div>
+            </DialogContent>
+        </Dialog>
+    )
+}
+
+type FinalReviewProps = {
+    open: boolean
+    changeGroups: number
+    trackCount: number
+    artworkCount: number
+    onOpenChange: (open: boolean) => void
+    onBack: () => void
+    onApply: () => void
+}
+
+export function FinalReviewDialog({
+    open,
+    changeGroups,
+    trackCount,
+    artworkCount,
+    onOpenChange,
+    onBack,
+    onApply,
+}: FinalReviewProps) {
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-w-xl" showClose={false}>
+                <DialogHeader className="px-6 py-5">
+                    <DialogTitle className="text-base">
+                        Review accepted changes
+                    </DialogTitle>
+                    <DialogDescription>
+                        Applying these changes will update your music files
+                    </DialogDescription>
+                </DialogHeader>
+                <div className="space-y-5 p-6">
+                    <div className="grid grid-cols-3 overflow-hidden rounded-xl border border-slate-800">
+                        <SummaryStat value={changeGroups} label="Suggestions" />
+                        <SummaryStat value={trackCount} label="Tracks" />
+                        <SummaryStat value={artworkCount} label="Covers" />
+                    </div>
+                    <div className="space-y-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4 text-[13px]">
+                        <SummaryRow
+                            icon={<Disc3 />}
+                            label="Album metadata and track numbers"
+                            value={`${trackCount} tracks`}
+                        />
+                        <SummaryRow
+                            icon={<Image />}
+                            label="Album artwork"
+                            value={`${artworkCount} albums`}
+                        />
+                    </div>
+                    <p className="text-xs leading-5 text-slate-500">
+                        Pomelo will update file metadata and organize the
+                        accepted tracks. File conflicts are checked first
+                    </p>
+                    <div className="flex justify-between">
+                        <Button onClick={onBack}>
+                            <ArrowLeft />
+                            Back to suggestions
+                        </Button>
+                        <Button variant="primary" onClick={onApply}>
+                            Apply changes
+                        </Button>
+                    </div>
+                </div>
+            </DialogContent>
+        </Dialog>
+    )
+}
+
+function ReviewHeader({
+    position,
+    total,
+    approved,
+}: {
+    position: number
+    total: number
+    approved: number
+}) {
+    return (
+        <DialogHeader className="flex-row items-center justify-between px-6 py-4">
+            <div>
+                <DialogTitle>Metadata suggestions</DialogTitle>
+                <DialogDescription>
+                    Review each suggestion before applying changes
+                </DialogDescription>
+            </div>
+            <div className="text-right">
+                <span className="block font-mono text-xs text-slate-300">
+                    {position} of {total}
+                </span>
+                <span className="mt-1 block text-[11px] text-slate-600">
+                    {approved > 0 ? "Accepted" : "Not accepted"}
+                </span>
+            </div>
+        </DialogHeader>
+    )
+}
+
+function ReviewFooter({
+    position,
+    total,
+    decision,
+    onPrevious,
+    onNext,
+    onAccept,
+    onSkip,
+    onReview,
+}: {
+    position: number
+    total: number
+    decision?: "accepted" | "skipped"
+    onPrevious: () => void
+    onNext: () => void
+    onAccept: () => void
+    onSkip: () => void
+    onReview: () => void
+}) {
+    return (
+        <div className="flex items-center justify-between border-t border-slate-800 bg-slate-950/30 px-6 py-4">
+            <Button onClick={onPrevious} disabled={position === 1}>
+                <ArrowLeft />
+                Previous
+            </Button>
+            <div className="flex items-center gap-2">
+                <Button variant="ghost" onClick={onSkip}>
+                    {decision === "skipped" ? "Skipped" : "Skip"}
+                </Button>
+                <Button
+                    variant={decision === "accepted" ? "default" : "primary"}
+                    onClick={onAccept}
+                >
+                    {decision === "accepted" && <Check />}
+                    {decision === "accepted" ? "Accepted" : "Accept changes"}
+                </Button>
+                {position < total ? (
+                    <Button onClick={onNext}>
+                        Next
+                        <ArrowRight />
+                    </Button>
+                ) : (
+                    <Button onClick={onReview}>Review accepted changes</Button>
+                )}
+            </div>
+        </div>
+    )
+}
+
+function ArtworkPreview({
+    album,
+    artworkUrl,
+}: {
+    album: string
+    artworkUrl?: string
+}) {
+    return (
+        <div className="cover-bezel relative flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-700 bg-slate-800">
+            {artworkUrl ? (
+                <img
+                    src={artworkUrl}
+                    alt={`${album} cover`}
+                    className="h-full w-full object-cover"
+                />
+            ) : (
+                <Disc3 className="h-12 w-12 text-slate-600" />
+            )}
+        </div>
+    )
+}
+
+function SummaryStat({ value, label }: { value: number; label: string }) {
+    return (
+        <div className="border-r border-slate-800 px-4 py-4 text-center last:border-r-0">
+            <strong className="block font-mono text-xl font-semibold text-slate-100">
+                {value}
+            </strong>
+            <span className="mt-1 block text-xs text-slate-500">{label}</span>
+        </div>
+    )
+}
+
+function SummaryRow({
+    icon,
+    label,
+    value,
+}: {
+    icon: React.ReactNode
+    label: string
+    value: string
+}) {
+    return (
+        <div className="flex items-center gap-3">
+            <span className="text-slate-500 [&_svg]:h-4 [&_svg]:w-4">
+                {icon}
+            </span>
+            <span className="flex-1 text-slate-300">{label}</span>
+            <span className="text-slate-500">{value}</span>
+        </div>
+    )
+}
