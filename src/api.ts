@@ -1,77 +1,100 @@
-import { invoke } from '@tauri-apps/api/core';
-import { open } from '@tauri-apps/plugin-dialog';
-import { sampleTracks } from './sampleData';
-import type { Track, TrackUpdate } from './types';
+import { invoke } from "@tauri-apps/api/core"
+import { open } from "@tauri-apps/plugin-dialog"
+import { sampleTracks } from "./sampleData"
+import type { Track, TrackUpdate } from "./types"
 
-const isTauri = () => '__TAURI_INTERNALS__' in window;
-let browserTracks = structuredClone(sampleTracks);
+const isTauri = () => "__TAURI_INTERNALS__" in window
+let browserTracks = structuredClone(sampleTracks)
 
 export async function listTracks(): Promise<Track[]> {
-  if (!isTauri()) return structuredClone(browserTracks);
-  return invoke<Track[]>('list_tracks');
+    if (!isTauri()) return structuredClone(browserTracks)
+    return invoke<Track[]>("list_tracks")
 }
 
 export async function getTrackCover(trackId: number): Promise<string | null> {
-  if (!isTauri()) return browserTracks.find((track) => track.id === trackId)?.coverDataUrl ?? null;
-  return invoke<string | null>('get_track_cover', { trackId });
+    if (!isTauri())
+        return (
+            browserTracks.find((track) => track.id === trackId)?.coverDataUrl ??
+            null
+        )
+    return invoke<string | null>("get_track_cover", { trackId })
 }
 
 export async function rescanLibrary(): Promise<Track[]> {
-  if (!isTauri()) return structuredClone(browserTracks);
-  return invoke<Track[]>('rescan_library');
+    if (!isTauri()) return structuredClone(browserTracks)
+    return invoke<Track[]>("rescan_library")
 }
 
 export async function saveTrack(update: TrackUpdate): Promise<Track> {
-  if (!isTauri()) {
-    const index = browserTracks.findIndex((track) => track.id === update.id);
-    if (index < 0) throw new Error('Track not found');
-    browserTracks[index] = { ...browserTracks[index], ...update, updatedAt: Math.floor(Date.now() / 1000) };
-    return structuredClone(browserTracks[index]);
-  }
-  return invoke<Track>('save_track_tags', { update });
+    if (!isTauri()) {
+        const index = browserTracks.findIndex((track) => track.id === update.id)
+        if (index < 0) throw new Error("Track not found")
+        browserTracks[index] = {
+            ...browserTracks[index],
+            ...update,
+            updatedAt: Math.floor(Date.now() / 1000),
+        }
+        return structuredClone(browserTracks[index])
+    }
+    return invoke<Track>("save_track_tags", { update })
 }
 
 export async function deleteTrack(trackId: number): Promise<Track[]> {
-  if (!isTauri()) {
-    browserTracks = browserTracks.filter((track) => track.id !== trackId);
-    return structuredClone(browserTracks);
-  }
-  return invoke<Track[]>('delete_track', { trackId });
+    if (!isTauri()) {
+        browserTracks = browserTracks.filter((track) => track.id !== trackId)
+        return structuredClone(browserTracks)
+    }
+    return invoke<Track[]>("delete_track", { trackId })
 }
 
 export async function revealInFinder(path?: string): Promise<void> {
-  if (!isTauri()) return;
-  await invoke('reveal_in_finder', { targetPath: path ?? null });
+    if (!isTauri()) return
+    await invoke("reveal_in_finder", { targetPath: path ?? null })
 }
 
-export async function chooseAlbumCover(trackId: number): Promise<Track[] | null> {
-  if (!isTauri()) return null;
-  const selected = await open({
-    multiple: false,
-    directory: false,
-    filters: [{ name: 'Images', extensions: ['jpg', 'jpeg', 'png', 'webp', 'bmp', 'tiff'] }],
-  });
-  if (!selected || Array.isArray(selected)) return null;
-  return invoke<Track[]>('replace_album_cover', { trackId, imagePath: selected });
+export async function chooseAlbumCover(
+    trackId: number,
+): Promise<Track[] | null> {
+    if (!isTauri()) return null
+    const selected = await open({
+        multiple: false,
+        directory: false,
+        filters: [
+            {
+                name: "Images",
+                extensions: ["jpg", "jpeg", "png", "webp", "bmp", "tiff"],
+            },
+        ],
+    })
+    if (!selected || Array.isArray(selected)) return null
+    return invoke<Track[]>("replace_album_cover", {
+        trackId,
+        imagePath: selected,
+    })
 }
 
 export async function importLocalMusic(): Promise<Track[]> {
-  if (!isTauri()) return structuredClone(browserTracks);
-  const selected = await open({
-    multiple: true,
-    directory: false,
-    filters: [{ name: 'Audio', extensions: ['mp3', 'm4a', 'flac', 'wav', 'ogg', 'aac'] }],
-  });
-  if (!selected) return [];
-  const paths = Array.isArray(selected) ? selected : [selected];
-  return invoke<Track[]>('import_local_files', { paths });
+    if (!isTauri()) return structuredClone(browserTracks)
+    const selected = await open({
+        multiple: true,
+        directory: false,
+        filters: [
+            {
+                name: "Audio",
+                extensions: ["mp3", "m4a", "flac", "wav", "ogg", "aac"],
+            },
+        ],
+    })
+    if (!selected) return []
+    const paths = Array.isArray(selected) ? selected : [selected]
+    return invoke<Track[]>("import_local_files", { paths })
 }
 
 export async function ingestUrl(url: string): Promise<Track[]> {
-  if (!url.trim()) throw new Error('Paste a URL first.');
-  if (!isTauri()) {
-    await new Promise((resolve) => setTimeout(resolve, 900));
-    return structuredClone(browserTracks);
-  }
-  return invoke<Track[]>('ingest_url', { url });
+    if (!url.trim()) throw new Error("Paste a URL first.")
+    if (!isTauri()) {
+        await new Promise((resolve) => setTimeout(resolve, 900))
+        return structuredClone(browserTracks)
+    }
+    return invoke<Track[]>("ingest_url", { url })
 }
