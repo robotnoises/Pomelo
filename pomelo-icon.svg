@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Original Pomelo app icon. Citrus silhouette inspired by https://www.svgrepo.com/svg/544964/orange/ (SVG Repo License). -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="black" x1="250" y1="130" x2="760" y2="900" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1b1b1e"/>
+      <stop offset="0.5" stop-color="#0d0d0f"/>
+      <stop offset="1" stop-color="#050506"/>
+    </linearGradient>
+    <linearGradient id="fruit" x1="350" y1="320" x2="690" y2="800" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff8a52"/>
+      <stop offset="0.58" stop-color="#ff6840"/>
+      <stop offset="1" stop-color="#dc442c"/>
+    </linearGradient>
+    <linearGradient id="leaf" x1="560" y1="220" x2="790" y2="390" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#cbd5e1"/>
+      <stop offset="1" stop-color="#64748b"/>
+    </linearGradient>
+    <filter id="caseShadow" x="-20%" y="-20%" width="140%" height="155%">
+      <feDropShadow dx="0" dy="24" stdDeviation="24" flood-color="#000000" flood-opacity="0.45"/>
+    </filter>
+    <filter id="fruitShadow" x="-25%" y="-25%" width="150%" height="165%">
+      <feDropShadow dx="0" dy="18" stdDeviation="18" flood-color="#000000" flood-opacity="0.5"/>
+    </filter>
+  </defs>
+
+  <rect x="48" y="48" width="928" height="928" rx="232" fill="url(#black)" filter="url(#caseShadow)"/>
+  <rect x="50" y="50" width="924" height="924" rx="230" fill="none" stroke="#ffffff" stroke-opacity="0.08" stroke-width="4"/>
+
+  <!-- Scale the complete mark to 82%; center its silhouette, including leaf and stem. -->
+  <g transform="translate(70.8 62.6) scale(0.82)" filter="url(#fruitShadow)">
+    <path d="M542 300c-8-45-30-78-66-101" fill="none" stroke="#a1a1aa" stroke-width="28" stroke-linecap="round"/>
+    <path d="M568 286c51-78 143-98 218-47-40 82-128 119-218 47z" fill="url(#leaf)"/>
+    <path d="M527 292c-156-8-287 113-300 278-14 176 111 326 285 340 174 13 325-116 337-290 12-164-101-309-257-327-22-3-44-3-65-1z" fill="url(#fruit)"/>
+    <path d="M312 606c17 105 93 184 202 205" fill="none" stroke="#ffb08a" stroke-opacity="0.22" stroke-width="24" stroke-linecap="round"/>
+    <path d="M539 292c-12 28-6 51 17 70" fill="none" stroke="#c83d28" stroke-opacity="0.7" stroke-width="22" stroke-linecap="round"/>
+  </g>
+</svg>

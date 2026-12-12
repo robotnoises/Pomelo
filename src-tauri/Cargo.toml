@@ -1,13 +1,13 @@
 [package]
-name = "jukejamz"
+name = "pomelo"
 version = "0.1.0"
-description = "JukeJamz desktop music library"
-authors = ["JukeJamz"]
+description = "Pomelo desktop music library"
+authors = ["Pomelo"]
 edition = "2021"
 rust-version = "1.86"
 
 [lib]
-name = "jukejamz_lib"
+name = "pomelo_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

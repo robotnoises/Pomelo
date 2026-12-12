@@ -91,6 +91,17 @@ pub fn delete(conn: &Connection, id: i64) -> Result<(), String> {
     Ok(())
 }
 
+pub fn migrate_path_prefix(conn: &Connection, old_root: &Path, new_root: &Path) -> Result<(), String> {
+    let old = old_root.to_string_lossy();
+    let new = new_root.to_string_lossy();
+    let pattern = format!("{}%", old);
+    conn.execute(
+        "UPDATE tracks SET file_path = ?1 || substr(file_path, length(?2) + 1) WHERE file_path LIKE ?3",
+        params![new.as_ref(), old.as_ref(), pattern],
+    ).map_err(|error| error.to_string())?;
+    Ok(())
+}
+
 pub fn remove_missing(conn: &Connection) -> Result<(), String> {
     let paths: Vec<(i64, String)> = {
         let mut statement = conn.prepare("SELECT id,file_path FROM tracks").map_err(|e| e.to_string())?;

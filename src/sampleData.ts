@@ -1,6 +1,6 @@
 import type { Track } from './types';
 
-const root = '/Users/you/Music/JukeJamz';
+const root = '/Users/you/Music/Pomelo';
 const now = Math.floor(Date.now() / 1000);
 
 export const sampleTracks: Track[] = [

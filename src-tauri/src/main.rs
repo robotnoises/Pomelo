@@ -1,3 +1,3 @@
 fn main() {
-    jukejamz_lib::run();
+    pomelo_lib::run();
 }

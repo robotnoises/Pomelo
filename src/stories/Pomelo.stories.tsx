@@ -11,7 +11,7 @@ import { TrackInspector } from '../components/TrackInspector';
 import { TransportBar } from '../components/TransportBar';
 import { sampleTracks } from '../sampleData';
 
-const meta = { title: 'JukeJamz/Application', parameters: { layout: 'fullscreen' } } satisfies Meta;
+const meta = { title: 'Pomelo/Application', parameters: { layout: 'fullscreen' } } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
 const largeLibrary = Array.from({ length: 500 }, (_, index) => ({ ...sampleTracks[index % sampleTracks.length], id: 1000 + index, title: `Library track ${index + 1}`, trackNum: (index % 20) + 1 }));

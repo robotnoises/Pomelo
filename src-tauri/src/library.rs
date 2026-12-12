@@ -10,13 +10,16 @@ const AUDIO_EXTENSIONS: &[&str] = &["mp3", "m4a", "flac", "wav", "ogg", "aac"];
 
 pub fn library_root() -> Result<PathBuf, String> {
     let music = dirs::audio_dir().or_else(|| dirs::home_dir().map(|home| home.join("Music"))).ok_or("Could not find your Music folder")?;
-    let root = music.join("JukeJamz");
+    let root = music.join("Pomelo");
+    let legacy_root = music.join("JukeJamz");
+    if !root.exists() && legacy_root.exists() { fs::rename(&legacy_root, &root).map_err(|error| format!("Could not migrate the JukeJamz library to Pomelo: {error}"))?; }
     fs::create_dir_all(&root).map_err(|e| e.to_string())?;
     Ok(root)
 }
 
 pub fn scan(conn: &Connection) -> Result<Vec<Track>, String> {
     let root = library_root()?;
+    if let Some(music) = root.parent() { db::migrate_path_prefix(conn, &music.join("JukeJamz"), &root)?; }
     migrate_legacy_unsorted(&root)?;
     for entry in WalkDir::new(&root).into_iter().filter_map(Result::ok).filter(|entry| entry.file_type().is_file()) {
         let path = entry.path();
@@ -97,7 +100,7 @@ pub fn delete_track(conn: &Connection, track_id: i64) -> Result<Vec<Track>, Stri
     let path = PathBuf::from(&track.file_path);
     let root = library_root()?.canonicalize().map_err(|error| error.to_string())?;
     let managed_path = if path.exists() { path.canonicalize().map_err(|error| error.to_string())? } else { path };
-    if !managed_path.starts_with(&root) { return Err("Refusing to delete a file outside the JukeJamz library".into()); }
+    if !managed_path.starts_with(&root) { return Err("Refusing to delete a file outside the Pomelo library".into()); }
 
     if managed_path.exists() { fs::remove_file(&managed_path).map_err(|error| format!("Could not delete track: {error}"))?; }
 

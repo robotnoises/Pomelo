@@ -1,8 +1,8 @@
 {
-  "name": "jukejamz",
+  "name": "pomelo",
   "version": "0.1.0",
   "private": true,
-  "description": "A desktop music library, tag editor, player, and importer for local collections.",
+  "description": "Pomelo is a desktop music library, tag editor, player, and importer for local collections.",
   "type": "module",
   "scripts": {
     "dev": "vite",

@@ -4,7 +4,7 @@ import '../src/styles.css';
 const preview: Preview = {
   parameters: {
     layout: 'centered',
-    backgrounds: { default: 'JukeJamz', values: [{ name: 'JukeJamz', value: '#0f1420' }] },
+    backgrounds: { default: 'Pomelo', values: [{ name: 'Pomelo', value: '#0f1420' }] },
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
     a11y: { test: 'todo' },
   },

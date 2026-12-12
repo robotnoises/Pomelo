@@ -18,7 +18,7 @@ export function DeleteTrackDialog({ track, coverDataUrl, open, deleting, onOpenC
     <DialogContent className="max-w-[640px] rounded-2xl">
       <DialogHeader className="px-6 py-5">
         <DialogTitle className="text-lg font-medium">Permanently delete track?</DialogTitle>
-        <DialogDescription className="mt-2 text-sm leading-5">This removes the track from JukeJamz and deletes its managed audio file from disk</DialogDescription>
+        <DialogDescription className="mt-2 text-sm leading-5">This removes the track from Pomelo and deletes its managed audio file from disk</DialogDescription>
       </DialogHeader>
 
       <div className="space-y-5 p-6">
@@ -33,7 +33,7 @@ export function DeleteTrackDialog({ track, coverDataUrl, open, deleting, onOpenC
 
         <div className="flex items-start gap-3 rounded-xl border border-red-900/60 bg-red-950/15 p-4 text-sm text-red-200">
           <Trash2 className="mt-0.5 h-4 w-4 shrink-0 text-red-400"/>
-          <div><div className="font-medium">This action cannot be undone</div><p className="mt-1 leading-5 text-red-300/70">The audio file will no longer be available in Finder or JukeJamz</p></div>
+          <div><div className="font-medium">This action cannot be undone</div><p className="mt-1 leading-5 text-red-300/70">The audio file will no longer be available in Finder or Pomelo</p></div>
         </div>
       </div>
 

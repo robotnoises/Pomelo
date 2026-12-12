@@ -23,7 +23,7 @@ export function Sidebar({ tracks, filter, activeDownloads = 0, searching = false
   const artists = [...new Set(tracks.map((track) => track.albumArtist).filter(Boolean))].sort();
   const artistAlbums = artists.map((artist) => ({ artist, albums: [...new Set(tracks.filter((track) => track.albumArtist === artist).map((track) => track.album).filter(Boolean))].sort() }));
   const [expandedArtists, setExpandedArtists] = useState<Set<string>>(() => readExpandedArtists());
-  useEffect(() => { localStorage.setItem('jukejamz.expandedAlbumArtists', JSON.stringify([...expandedArtists])); }, [expandedArtists]);
+  useEffect(() => { localStorage.setItem('pomelo.expandedAlbumArtists', JSON.stringify([...expandedArtists])); }, [expandedArtists]);
   const unsortedCount = tracks.filter((track) => !track.artist.trim() || !track.albumArtist.trim()).length;
   const recentCount = tracks.filter((track) => Date.now() / 1000 - track.updatedAt < 86400 * 7).length;
   const isMac = navigator.platform.toLowerCase().includes('mac');
@@ -80,6 +80,8 @@ function ArtistAlbums({ artist, albums, open, filter, onOpenChange, onFilter }: 
 }
 
 function readExpandedArtists(): Set<string> {
-  try { return new Set(JSON.parse(localStorage.getItem('jukejamz.expandedAlbumArtists') ?? '[]') as string[]); }
-  catch { return new Set(); }
+  try {
+    const stored = localStorage.getItem('pomelo.expandedAlbumArtists') ?? localStorage.getItem('jukejamz.expandedAlbumArtists') ?? '[]';
+    return new Set(JSON.parse(stored) as string[]);
+  } catch { return new Set(); }
 }

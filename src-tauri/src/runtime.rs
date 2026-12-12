@@ -46,9 +46,13 @@ pub fn ensure_media_tools() -> Result<MediaTools, String> {
 }
 
 pub fn tools_dir() -> Result<PathBuf, String> {
-    dirs::data_dir()
-        .map(|directory| directory.join("JukeJamz").join("bin"))
-        .ok_or_else(|| "Could not locate Application Support".into())
+    let application_support = dirs::data_dir().ok_or_else(|| "Could not locate Application Support".to_string())?;
+    let directory = application_support.join("Pomelo");
+    let legacy_directory = application_support.join("JukeJamz");
+    if !directory.exists() && legacy_directory.exists() {
+        fs::rename(&legacy_directory, &directory).map_err(|error| format!("Could not migrate JukeJamz media tools to Pomelo: {error}"))?;
+    }
+    Ok(directory.join("bin"))
 }
 
 fn install_yt_dlp(directory: &Path, destination: &Path) -> Result<(), String> {
@@ -94,7 +98,7 @@ fn install_ffmpeg(directory: &Path, destination: &Path) -> Result<(), String> {
 
 fn fetch_release(url: &str) -> Result<Release, String> {
     let output = Command::new("/usr/bin/curl")
-        .args(["--fail", "--silent", "--show-error", "--location", "--connect-timeout", "15", "--max-time", "60", "--header", "Accept: application/vnd.github+json", "--user-agent", "JukeJamz"])
+        .args(["--fail", "--silent", "--show-error", "--location", "--connect-timeout", "15", "--max-time", "60", "--header", "Accept: application/vnd.github+json", "--user-agent", "Pomelo"])
         .arg(url).output().map_err(|error| error.to_string())?;
     if !output.status.success() { return Err(format!("Could not check media tools: {}", String::from_utf8_lossy(&output.stderr).trim())); }
     serde_json::from_slice(&output.stdout).map_err(|error| format!("Invalid release information: {error}"))

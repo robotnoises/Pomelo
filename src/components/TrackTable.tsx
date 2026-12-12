@@ -30,7 +30,7 @@ export function TrackTable({ tracks, selectedId, playingId, isPlaying, filterLab
     return () => observer.disconnect();
   }, []);
   useEffect(() => { if (scrollRef.current) scrollRef.current.scrollTop = 0; setScrollTop(0); }, [tracks]);
-  useEffect(() => { localStorage.setItem('jukejamz.trackColumnWidths', JSON.stringify(columnWidths)); }, [columnWidths]);
+  useEffect(() => { localStorage.setItem('pomelo.trackColumnWidths', JSON.stringify(columnWidths)); }, [columnWidths]);
   const startResize = (event: React.PointerEvent<HTMLDivElement>, index: number) => {
     event.preventDefault();
     const tableWidth = tableRef.current?.getBoundingClientRect().width ?? 1;
@@ -98,7 +98,8 @@ function resizeColumns(widths: number[], index: number, deltaPercent: number, ta
 
 function readColumnWidths(): number[] {
   try {
-    const stored = JSON.parse(localStorage.getItem('jukejamz.trackColumnWidths') ?? 'null') as unknown;
+    const value = localStorage.getItem('pomelo.trackColumnWidths') ?? localStorage.getItem('jukejamz.trackColumnWidths') ?? 'null';
+    const stored = JSON.parse(value) as unknown;
     if (Array.isArray(stored) && stored.length === DEFAULT_COLUMN_WIDTHS.length && stored.every((width) => typeof width === 'number' && Number.isFinite(width))) return stored;
   } catch { /* Use defaults when saved widths are unavailable. */ }
   return DEFAULT_COLUMN_WIDTHS;

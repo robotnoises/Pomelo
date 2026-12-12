@@ -1,6 +1,6 @@
-# JukeJamz
+# Pomelo
 
-JukeJamz is a macOS desktop music player and organizer for downloaded music. It keeps a clean library at `~/Music/JukeJamz`, edits embedded metadata, supports reusable tags, and imports audio from local files or URLs.
+Pomelo is a macOS desktop music player and organizer for downloaded music. It keeps a clean library at `~/Music/Pomelo`, edits embedded metadata, supports reusable tags, and imports audio from local files or URLs.
 
 ## Current features
 
@@ -20,7 +20,7 @@ JukeJamz is a macOS desktop music player and organizer for downloaded music. It 
 - Node.js 20+
 - Rust 1.86+
 
-No Homebrew packages are required. On the first URL import, JukeJamz downloads architecture-appropriate media tools into `~/Library/Application Support/JukeJamz/bin`. Release downloads are fetched over HTTPS from GitHub and verified against the SHA-256 digest published by the release API.
+No Homebrew packages are required. On the first URL import, Pomelo downloads architecture-appropriate media tools into `~/Library/Application Support/Pomelo/bin`. Release downloads are fetched over HTTPS from GitHub and verified against the SHA-256 digest published by the release API.
 
 ## Run
 
@@ -37,7 +37,7 @@ The reusable shadcn-style component library and composed application screens are
 npm run storybook
 ```
 
-Component primitives live in `src/components/ui`, with stories colocated alongside them. Full application and pane stories live in `src/stories/JukeJamz.stories.tsx`.
+Component primitives live in `src/components/ui`, with stories colocated alongside them. Full application and pane stories live in `src/stories/Pomelo.stories.tsx`.
 
 ## Verify
 
@@ -49,12 +49,12 @@ cd src-tauri && cargo check
 
 ## Library safety
 
-JukeJamz copies local imports into its own library. Metadata edits can rename and move the managed copy. URL downloads should only be used for audio you have permission to download.
+Pomelo copies local imports into its own library. Metadata edits can rename and move the managed copy. URL downloads should only be used for audio you have permission to download.
 
 ## Managed media tools
 
 - `yt-dlp` is downloaded from the official `yt-dlp/yt-dlp` GitHub release.
 - FFmpeg is downloaded from the macOS builds published by `homebridge/ffmpeg-for-homebridge`.
 - Both downloads are SHA-256 verified before installation.
-- The tools are private to JukeJamz and do not modify your shell or system PATH.
-- Deleting `~/Library/Application Support/JukeJamz/bin` removes them; JukeJamz will reinstall them when needed.
+- The tools are private to Pomelo and do not modify your shell or system PATH.
+- Deleting `~/Library/Application Support/Pomelo/bin` removes them; Pomelo will reinstall them when needed.
