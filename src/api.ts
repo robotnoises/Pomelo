@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core"
 import { open } from "@tauri-apps/plugin-dialog"
 import { sampleTracks } from "./sampleData"
 import type {
+    MusicCleanupPlan,
     Track,
     TrackUpdate,
     UrlIngestRequest,
@@ -112,6 +113,32 @@ export async function importLocalMusic(): Promise<Track[]> {
     const paths = Array.isArray(selected) ? selected : [selected]
 
     return invoke<Track[]>("import_local_files", { paths })
+}
+
+export async function findMusicCleanupSuggestions(
+    trackIds: number[],
+): Promise<MusicCleanupPlan> {
+    if (!isTauri()) {
+        const selected = new Set(trackIds)
+
+        return {
+            suggestions: [],
+            unmatched: browserTracks
+                .filter((track) => selected.has(track.id))
+                .map((track) => ({
+                    trackId: track.id,
+                    title: track.title,
+                    artist: track.artist,
+                    durationSecs: track.durationSecs,
+                    reason: "MusicBrainz matching is available in the desktop app",
+                })),
+            warnings: [],
+        }
+    }
+
+    return invoke<MusicCleanupPlan>("find_music_cleanup_suggestions", {
+        trackIds,
+    })
 }
 
 export async function inspectUrl(url: string): Promise<UrlInspection> {

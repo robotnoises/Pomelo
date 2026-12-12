@@ -1,14 +1,19 @@
+mod cleanup;
 mod commands;
 mod db;
 mod ingest;
 mod library;
+mod musicbrainz;
 mod runtime;
 
 use rusqlite::Connection;
 use std::{fs, path::{Path, PathBuf}, sync::{Arc, Mutex}};
 use tauri::Manager;
 
-pub struct AppState { db: Arc<Mutex<Connection>> }
+pub struct AppState {
+    db: Arc<Mutex<Connection>>,
+    musicbrainz: Arc<musicbrainz::MusicBrainzClient>,
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -19,11 +24,15 @@ pub fn run() {
             let data_dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
             let database_path = migrate_database(&data_dir)?;
             let connection = db::init(&database_path)?;
+            let musicbrainz = musicbrainz::MusicBrainzClient::new()?;
             let _ = library::scan(&connection);
-            app.manage(AppState { db: Arc::new(Mutex::new(connection)) });
+            app.manage(AppState {
+                db: Arc::new(Mutex::new(connection)),
+                musicbrainz: Arc::new(musicbrainz),
+            });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![commands::list_tracks, commands::get_track_cover, commands::rescan_library, commands::save_track_tags, commands::delete_track, commands::import_local_files, commands::replace_album_cover, commands::inspect_url, commands::ingest_url, commands::reveal_ingest_log, commands::reveal_in_finder])
+        .invoke_handler(tauri::generate_handler![commands::list_tracks, commands::get_track_cover, commands::rescan_library, commands::save_track_tags, commands::delete_track, commands::import_local_files, commands::replace_album_cover, commands::find_music_cleanup_suggestions, commands::inspect_url, commands::ingest_url, commands::reveal_ingest_log, commands::reveal_in_finder])
         .run(tauri::generate_context!())
         .expect("error while running Pomelo");
 }

@@ -47,6 +47,59 @@ export type UrlIngestRequest = {
     entryCount?: number
 }
 
+export type SuggestedMetadata = {
+    title: string
+    artist: string
+    albumArtist: string
+    album: string
+    trackNum: number | null
+}
+
+export type ReleaseAlternative = {
+    releaseId: string
+    album: string
+    albumArtist: string
+    release: string
+    score: number
+}
+
+export type MusicCleanupTrackSuggestion = {
+    trackId: number
+    expectedUpdatedAt: number
+    recordingId: string
+    before: SuggestedMetadata
+    suggested: SuggestedMetadata
+    score: number
+    alternatives: ReleaseAlternative[]
+}
+
+export type MusicCleanupAlbumSuggestion = {
+    releaseId: string
+    releaseGroupId: string
+    album: string
+    albumArtist: string
+    release: string
+    sourceUrl: string
+    artworkUrl: string | null
+    libraryMatchCount: number
+    confidence: "strong" | "likely"
+    tracks: MusicCleanupTrackSuggestion[]
+}
+
+export type MusicCleanupUnmatchedTrack = {
+    trackId: number
+    title: string
+    artist: string
+    durationSecs: number
+    reason: string
+}
+
+export type MusicCleanupPlan = {
+    suggestions: MusicCleanupAlbumSuggestion[]
+    unmatched: MusicCleanupUnmatchedTrack[]
+    warnings: string[]
+}
+
 export type DownloadJob = {
     id: string
     source: string

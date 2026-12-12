@@ -1,4 +1,4 @@
-use crate::{db::{Track, TrackUpdate}, ingest, library, AppState};
+use crate::{cleanup, db::{Track, TrackUpdate}, ingest, library, AppState};
 use std::{path::PathBuf, process::Command};
 use tauri::State;
 
@@ -37,6 +37,42 @@ pub fn replace_album_cover(state: State<AppState>, track_id: i64, image_path: St
     let db = state.db.lock().map_err(|_| "Database lock failed")?;
     library::replace_album_cover(&db, track_id, image_path)
 }
+#[tauri::command]
+pub async fn find_music_cleanup_suggestions(
+    state: State<'_, AppState>,
+    track_ids: Vec<i64>,
+) -> Result<cleanup::CleanupPlan, String> {
+    let database = std::sync::Arc::clone(&state.db);
+    let musicbrainz = std::sync::Arc::clone(&state.musicbrainz);
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let (targets, library) = {
+            let db = database.lock().map_err(|_| "Database lock failed")?;
+            let library = crate::db::list(&db)?;
+            let by_id = library
+                .iter()
+                .cloned()
+                .map(|track| (track.id, track))
+                .collect::<std::collections::HashMap<_, _>>();
+            let targets = track_ids
+                .into_iter()
+                .map(|track_id| {
+                    by_id
+                        .get(&track_id)
+                        .cloned()
+                        .ok_or_else(|| format!("Track {track_id} was not found"))
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+
+            (targets, library)
+        };
+
+        Ok(cleanup::find_suggestions(&musicbrainz, targets, &library))
+    })
+    .await
+    .map_err(|error| format!("MusicBrainz matching task failed: {error}"))?
+}
+
 #[tauri::command]
 pub async fn inspect_url(url: String) -> Result<ingest::UrlInspection, String> {
     tauri::async_runtime::spawn_blocking(move || ingest::inspect_url(&url))
