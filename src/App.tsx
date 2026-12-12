@@ -18,6 +18,7 @@ import {
     ingestUrl,
     listTracks,
     revealInFinder,
+    revealIngestLog,
     saveTrack,
 } from "./api"
 import type {
@@ -560,6 +561,7 @@ export default function App() {
                 {filter.type === "downloads" ? (
                     <DownloadsPane
                         jobs={downloads}
+                        onRevealLog={() => void revealIngestLog()}
                         onRetry={(job) => {
                             setDownloads((items) =>
                                 items.filter((item) => item.id !== job.id),

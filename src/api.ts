@@ -64,6 +64,11 @@ export async function revealInFinder(path?: string): Promise<void> {
     await invoke("reveal_in_finder", { targetPath: path ?? null })
 }
 
+export async function revealIngestLog(): Promise<void> {
+    if (!isTauri()) return
+    await invoke("reveal_ingest_log")
+}
+
 export async function chooseAlbumCover(
     trackId: number,
 ): Promise<Track[] | null> {

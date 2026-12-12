@@ -56,6 +56,7 @@ export const Queue: Story = {
                 jobs={jobs}
                 onRetry={() => undefined}
                 onDismiss={() => undefined}
+                onRevealLog={() => undefined}
             />
         </div>
     ),

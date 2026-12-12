@@ -3,6 +3,7 @@ import {
     CheckCircle2,
     Clock3,
     Download,
+    FileText,
     LoaderCircle,
     RotateCcw,
     X,
@@ -52,9 +53,15 @@ type Props = {
     jobs: DownloadJob[]
     onRetry?: (job: DownloadJob) => void
     onDismiss?: (id: string) => void
+    onRevealLog?: () => void
 }
 
-export function DownloadsPane({ jobs, onRetry, onDismiss }: Props) {
+export function DownloadsPane({
+    jobs,
+    onRetry,
+    onDismiss,
+    onRevealLog,
+}: Props) {
     const [now, setNow] = useState(Date.now())
     const activeCount = jobs.filter(
         (job) => job.status === "preparing" || job.status === "downloading",
@@ -180,7 +187,7 @@ export function DownloadsPane({ jobs, onRetry, onDismiss }: Props) {
                                         </span>
                                         {job.error && (
                                             <span
-                                                className="mt-1 block truncate text-xs text-red-300"
+                                                className="mt-1 block max-h-10 overflow-hidden whitespace-pre-wrap break-words text-xs leading-5 text-red-300"
                                                 title={job.error}
                                             >
                                                 {job.error}
@@ -199,6 +206,17 @@ export function DownloadsPane({ jobs, onRetry, onDismiss }: Props) {
                                 </TableCell>
                                 <TableCell>
                                     <div className="flex justify-end gap-1">
+                                        {job.status === "failed" &&
+                                            onRevealLog && (
+                                                <button
+                                                    type="button"
+                                                    onClick={onRevealLog}
+                                                    className="flex h-7 items-center gap-1.5 rounded-md px-2 text-xs text-slate-400 transition-colors hover:bg-slate-800 hover:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/60"
+                                                >
+                                                    <FileText className="h-3.5 w-3.5" />
+                                                    Open log
+                                                </button>
+                                            )}
                                         {job.status === "failed" && onRetry && (
                                             <button
                                                 type="button"

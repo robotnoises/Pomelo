@@ -1,7 +1,13 @@
 use crate::{library, runtime};
 use serde::Serialize;
 use serde_json::Value;
-use std::{fs, process::Command};
+use std::{
+    fs::{self, OpenOptions},
+    io::Write,
+    path::PathBuf,
+    process::Command,
+    time::{SystemTime, UNIX_EPOCH},
+};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -27,6 +33,8 @@ pub fn inspect_url(raw_url: &str) -> Result<UrlInspection, String> {
         .map_err(|error| error.to_string())?;
 
     if !result.status.success() {
+        let detail = String::from_utf8_lossy(&result.stderr).trim().to_owned();
+        append_log("URL inspection failed", raw_url, &detail);
         return Err(command_error(&result.stderr));
     }
 
@@ -74,15 +82,14 @@ pub fn from_url(raw_url: &str, playlist: bool) -> Result<usize, String> {
         "--embed-thumbnail",
         "--convert-thumbnails",
         "jpg",
-        "--ffmpeg-location",
     ]);
+    command.arg("--ffmpeg-location").arg(&tools.ffmpeg);
 
     if playlist {
         command.arg("--ignore-errors");
     }
 
     let result = command
-        .arg(&tools.ffmpeg)
         .arg("--output")
         .arg(output)
         .arg(raw_url)
@@ -101,12 +108,23 @@ pub fn from_url(raw_url: &str, playlist: bool) -> Result<usize, String> {
             .is_some_and(|extension| extension.eq_ignore_ascii_case("mp3"));
 
         if is_mp3 {
-            library::place_downloaded_file(&source)?;
+            library::place_downloaded_file(&source).map_err(|error| {
+                append_log("Downloaded file import failed", raw_url, &error);
+                error
+            })?;
             imported += 1;
         }
     }
 
     if imported == 0 {
+        let detail = if result.status.success() {
+            "yt-dlp finished without creating an MP3 file".to_string()
+        } else {
+            String::from_utf8_lossy(&result.stderr).trim().to_owned()
+        };
+
+        append_log("Media download failed", raw_url, &detail);
+
         if result.status.success() {
             return Err("No downloadable audio was found at this URL".into());
         }
@@ -114,7 +132,21 @@ pub fn from_url(raw_url: &str, playlist: bool) -> Result<usize, String> {
         return Err(command_error(&result.stderr));
     }
 
+    if !result.status.success() {
+        let detail = String::from_utf8_lossy(&result.stderr).trim().to_owned();
+        append_log("Playlist completed with skipped entries", raw_url, &detail);
+    }
+
     Ok(imported)
+}
+
+pub fn log_path() -> Result<PathBuf, String> {
+    let tools = runtime::tools_dir()?;
+    let directory = tools.parent().ok_or("Could not locate Pomelo support files")?;
+
+    fs::create_dir_all(directory).map_err(|error| error.to_string())?;
+
+    Ok(directory.join("ingest.log"))
 }
 
 fn validate_url(raw_url: &str) -> Result<url::Url, String> {
@@ -128,11 +160,39 @@ fn validate_url(raw_url: &str) -> Result<url::Url, String> {
 }
 
 fn command_error(stderr: &[u8]) -> String {
-    let message = String::from_utf8_lossy(stderr).trim().to_owned();
+    let message = String::from_utf8_lossy(stderr);
+    let lines = message
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect::<Vec<_>>();
+    let summary = lines
+        .iter()
+        .skip(lines.len().saturating_sub(8))
+        .copied()
+        .collect::<Vec<_>>()
+        .join("\n");
 
-    if message.is_empty() {
+    if summary.is_empty() {
         "The media download failed".into()
     } else {
-        message
+        summary
     }
+}
+
+fn append_log(event: &str, raw_url: &str, detail: &str) {
+    let Ok(path) = log_path() else {
+        return;
+    };
+    let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) else {
+        return;
+    };
+    let timestamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_secs())
+        .unwrap_or_default();
+
+    let _ = writeln!(
+        file,
+        "[{timestamp}] {event}\nURL: {raw_url}\n{detail}\n---"
+    );
 }

@@ -55,6 +55,16 @@ pub async fn ingest_url(state: State<'_, AppState>, url: String, playlist: bool)
     .map_err(|error| format!("Download task failed: {error}"))?
 }
 #[tauri::command]
+pub fn reveal_ingest_log() -> Result<(), String> {
+    let path = ingest::log_path()?;
+    if !path.exists() {
+        std::fs::write(&path, "No ingestion errors have been logged yet.\n")
+            .map_err(|error| error.to_string())?;
+    }
+    Command::new("open").arg(path).spawn().map_err(|error| error.to_string())?;
+    Ok(())
+}
+#[tauri::command]
 pub fn reveal_in_finder(target_path: Option<String>) -> Result<(), String> {
     let path = target_path.map(PathBuf::from).unwrap_or(library::library_root()?);
     let mut command = Command::new("open");
