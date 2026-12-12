@@ -10,7 +10,7 @@ const buttonVariants = cva(
       default: 'border border-slate-700 bg-slate-800 text-slate-100 hover:border-slate-600 hover:bg-slate-700',
       primary: 'border border-blue-500/70 bg-blue-600 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.12)] hover:bg-blue-500',
       ghost: 'text-slate-300 hover:bg-slate-800 hover:text-white',
-      destructive: 'border border-red-700 bg-red-900/70 text-red-100 hover:bg-red-800',
+      destructive: 'border border-red-800/70 bg-red-950/20 text-red-300 hover:bg-red-900/70 hover:text-red-100',
     },
     size: { default: 'h-9 px-3.5', sm: 'h-8 px-3', icon: 'h-8 w-8 p-0', transport: 'h-8 w-8 rounded-full p-0' },
   }, defaultVariants: { variant: 'default', size: 'default' } }

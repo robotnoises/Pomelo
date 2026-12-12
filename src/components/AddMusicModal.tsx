@@ -16,25 +16,25 @@ export function AddMusicModal({ open, importing, onOpenChange, onUrl, onLocal }:
     onUrl(source);
   };
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent>
-      <DialogHeader>
-        <DialogTitle className="text-base font-medium">Add music</DialogTitle>
+    <DialogContent className="max-w-2xl rounded-2xl">
+      <DialogHeader className="px-7 py-5">
+        <DialogTitle className="text-lg font-medium">Add music</DialogTitle>
         <DialogDescription className="sr-only">Download audio from a supported link or choose files from your Mac</DialogDescription>
       </DialogHeader>
-      <div className="space-y-4 p-5">
-        <div className="space-y-2">
-          <label className="block text-xs font-medium text-slate-400">Download from a link</label>
-          <div className="flex gap-2">
-            <Input autoFocus value={url} onChange={(event) => setUrl(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && submitUrl()} placeholder="YouTube, SoundCloud, or Bandcamp URL"/>
-            <Button variant="primary" disabled={!url.trim()} onClick={submitUrl}><Download/>Download</Button>
+      <div className="space-y-6 p-7">
+        <div className="space-y-3">
+          <label className="block text-[13px] font-medium text-slate-400">Download from a link</label>
+          <div className="flex gap-3">
+            <Input autoFocus value={url} onChange={(event) => setUrl(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && submitUrl()} placeholder="YouTube, SoundCloud, or Bandcamp URL" className="h-12 text-sm"/>
+            <Button variant="primary" className="h-12 px-5" disabled={!url.trim()} onClick={submitUrl}><Download/>Download</Button>
           </div>
         </div>
 
-        <div className="flex items-center gap-3 text-xs text-slate-600"><span className="h-px flex-1 bg-slate-800"/><span>or</span><span className="h-px flex-1 bg-slate-800"/></div>
+        <div className="flex items-center gap-4 text-xs text-slate-600"><span className="h-px flex-1 bg-slate-800"/><span>or</span><span className="h-px flex-1 bg-slate-800"/></div>
 
-        <div className="space-y-2">
-          <Button className="w-full" disabled={importing} onClick={onLocal}><FolderOpen className="text-slate-500"/>{importing ? 'Choosing files…' : 'Choose audio files'}</Button>
-          <p className="text-center text-xs text-slate-500">MP3, M4A, FLAC, WAV, OGG, and AAC</p>
+        <div className="space-y-3">
+          <Button className="h-12 w-full text-sm" disabled={importing} onClick={onLocal}><FolderOpen className="text-slate-500"/>{importing ? 'Choosing files…' : 'Choose audio files'}</Button>
+          <p className="text-center text-[13px] text-slate-500">MP3, M4A, FLAC, WAV, OGG, and AAC</p>
         </div>
       </div>
     </DialogContent>

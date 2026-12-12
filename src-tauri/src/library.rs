@@ -3,7 +3,7 @@ use base64::{engine::general_purpose::STANDARD, Engine as _};
 use image::{codecs::jpeg::JpegEncoder, imageops::FilterType};
 use lofty::{config::WriteOptions, picture::{MimeType, Picture, PictureType}, prelude::*, probe::Probe, tag::{ItemKey, Tag}};
 use rusqlite::Connection;
-use std::{collections::HashMap, fs, path::{Path, PathBuf}, time::{SystemTime, UNIX_EPOCH}};
+use std::{fs, path::{Path, PathBuf}, time::{SystemTime, UNIX_EPOCH}};
 use walkdir::WalkDir;
 
 const AUDIO_EXTENSIONS: &[&str] = &["mp3", "m4a", "flac", "wav", "ogg", "aac"];
@@ -27,13 +27,19 @@ pub fn scan(conn: &Connection) -> Result<Vec<Track>, String> {
         }
     }
     db::remove_missing(conn)?;
-    list_with_covers(conn)
+    db::list(conn)
 }
 
-pub fn list_with_covers(conn: &Connection) -> Result<Vec<Track>, String> {
-    let mut tracks = db::list(conn)?;
-    hydrate_cover_data_urls(&mut tracks);
-    Ok(tracks)
+pub fn track_cover_data_url(conn: &Connection, track_id: i64) -> Result<Option<String>, String> {
+    let track = db::by_id(conn, track_id)?;
+    let path = PathBuf::from(&track.file_path);
+    let organized_album = has_required_credits(&track.artist, &track.album_artist) && track.album != "Unsorted Tracks";
+    let jpeg = if organized_album {
+        path.parent().and_then(|album_dir| fs::read(album_dir.join("cover.jpg")).ok()).or_else(|| embedded_cover_jpeg(&path))
+    } else {
+        embedded_cover_jpeg(&path)
+    };
+    Ok(jpeg.map(|bytes| jpeg_data_url(&bytes)))
 }
 
 pub fn inspect(path: &Path) -> Result<Track, String> {
@@ -83,9 +89,7 @@ pub fn update_and_organize(conn: &Connection, update: TrackUpdate) -> Result<Tra
     track.updated_at = now();
     db::apply_update(conn, &track)?;
     ensure_cover_jpg(&new_path);
-    let mut updated = db::by_id(conn, track.id)?;
-    hydrate_cover_data_urls(std::slice::from_mut(&mut updated));
-    Ok(updated)
+    db::by_id(conn, track.id)
 }
 
 pub fn delete_track(conn: &Connection, track_id: i64) -> Result<Vec<Track>, String> {
@@ -103,7 +107,7 @@ pub fn delete_track(conn: &Connection, track_id: i64) -> Result<Vec<Track>, Stri
         if !has_audio { let _ = fs::remove_file(album_dir.join("cover.jpg")); }
         cleanup_empty_parents(Some(album_dir));
     }
-    list_with_covers(conn)
+    db::list(conn)
 }
 
 pub fn replace_album_cover(conn: &Connection, track_id: i64, image_path: String) -> Result<Vec<Track>, String> {
@@ -222,23 +226,6 @@ fn sanitize(value: &str, fallback: &str) -> String {
 fn is_audio(path: &Path) -> bool { path.extension().and_then(|value| value.to_str()).map(|ext| AUDIO_EXTENSIONS.contains(&ext.to_lowercase().as_str())).unwrap_or(false) }
 fn unique_path(path: &Path) -> PathBuf { if !path.exists() { return path.to_path_buf(); } let parent = path.parent().unwrap_or(Path::new(".")); let stem = path.file_stem().and_then(|v| v.to_str()).unwrap_or("track"); let ext = path.extension().and_then(|v| v.to_str()).unwrap_or("mp3"); for n in 2..1000 { let candidate = parent.join(format!("{} {}.{}", stem, n, ext)); if !candidate.exists() { return candidate; } } path.to_path_buf() }
 fn cleanup_empty_parents(start: Option<&Path>) { let Ok(root) = library_root() else { return; }; let mut current = start.map(Path::to_path_buf); while let Some(path) = current { if path == root || !path.starts_with(&root) { break; } if fs::read_dir(&path).ok().and_then(|mut entries| entries.next()).is_none() { let _ = fs::remove_dir(&path); current = path.parent().map(Path::to_path_buf); } else { break; } } }
-fn hydrate_cover_data_urls(tracks: &mut [Track]) {
-    let mut album_covers: HashMap<PathBuf, Option<String>> = HashMap::new();
-    for track in tracks {
-        let path = PathBuf::from(&track.file_path);
-        let organized_album = has_required_credits(&track.artist, &track.album_artist) && track.album != "Unsorted Tracks";
-        track.cover_data_url = if organized_album {
-            let Some(album_dir) = path.parent() else { continue; };
-            album_covers.entry(album_dir.to_path_buf()).or_insert_with(|| {
-                fs::read(album_dir.join("cover.jpg")).ok().map(|bytes| jpeg_data_url(&bytes))
-                    .or_else(|| embedded_cover_jpeg(&path).map(|bytes| jpeg_data_url(&bytes)))
-            }).clone()
-        } else {
-            embedded_cover_jpeg(&path).map(|bytes| jpeg_data_url(&bytes))
-        };
-    }
-}
-
 fn embedded_cover_jpeg(path: &Path) -> Option<Vec<u8>> {
     let tagged = Probe::open(path).and_then(|probe| probe.read()).ok()?;
     let tag = tagged.primary_tag().or_else(|| tagged.first_tag())?;

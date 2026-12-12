@@ -2,14 +2,17 @@ import { convertFileSrc } from '@tauri-apps/api/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AddMusicModal } from './components/AddMusicModal';
 import { Sidebar } from './components/Sidebar';
+import { SearchDialog } from './components/SearchDialog';
 import { Toolbar } from './components/Toolbar';
 import { TrackInspector } from './components/TrackInspector';
 import { TrackTable } from './components/TrackTable';
 import { TransportBar } from './components/TransportBar';
 import { DownloadsPane } from './components/DownloadsPane';
 import { DownloadToast } from './components/DownloadToast';
-import { chooseAlbumCover, deleteTrack, importLocalMusic, ingestUrl, listTracks, revealInFinder, saveTrack } from './api';
+import { chooseAlbumCover, deleteTrack, getTrackCover, importLocalMusic, ingestUrl, listTracks, revealInFinder, saveTrack } from './api';
 import type { DownloadJob, LibraryFilter, Track, TrackUpdate } from './types';
+
+const coverKey = (track: Track) => track.albumArtist.trim() && track.album !== 'Unsorted Tracks' ? `album:${track.albumArtist}\u0000${track.album}` : `track:${track.id}`;
 
 export default function App() {
   const [tracks, setTracks] = useState<Track[]>([]);
@@ -20,12 +23,15 @@ export default function App() {
   const [volume, setVolume] = useState(0.85);
   const [filter, setFilter] = useState<LibraryFilter>({ type: 'all' });
   const [search, setSearch] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [toast, setToast] = useState('');
   const [downloads, setDownloads] = useState<DownloadJob[]>([]);
+  const [coverCache, setCoverCache] = useState<Record<string, string | null>>({});
+  const requestedCovers = useRef(new Set<string>());
   const audioRef = useRef<HTMLAudioElement>(null);
 
   useEffect(() => { listTracks().then((items) => { setTracks(items); const initial = items.find((track) => track.id === 1) ?? items[0]; setSelectedId(initial?.id ?? null); setPlayingId(initial?.id ?? null); }); }, []);
@@ -34,6 +40,23 @@ export default function App() {
 
   const selected = tracks.find((track) => track.id === selectedId) ?? null;
   const current = tracks.find((track) => track.id === playingId) ?? null;
+  const selectedCover = selected ? coverCache[coverKey(selected)] : undefined;
+  const currentCover = current ? coverCache[coverKey(current)] : undefined;
+  const currentWithCover = useMemo(() => current ? { ...current, coverDataUrl: currentCover } : null, [current, currentCover]);
+  useEffect(() => {
+    for (const track of [selected, current]) {
+      if (!track) continue;
+      const key = coverKey(track);
+      if (Object.prototype.hasOwnProperty.call(coverCache, key) || requestedCovers.current.has(key)) continue;
+      requestedCovers.current.add(key);
+      void getTrackCover(track.id).then((cover) => setCoverCache((cached) => {
+        const next = { ...cached, [key]: cover };
+        const keys = Object.keys(next);
+        if (keys.length > 64) delete next[keys[0]];
+        return next;
+      })).catch(() => setCoverCache((cached) => ({ ...cached, [key]: null }))).finally(() => requestedCovers.current.delete(key));
+    }
+  }, [selected, current, coverCache]);
   const filtered = useMemo(() => tracks.filter((track) => {
     if (filter.type === 'recent' && Date.now() / 1000 - track.updatedAt >= 86400 * 7) return false;
     if (filter.type === 'unsorted' && track.artist.trim() && track.albumArtist.trim()) return false;
@@ -70,6 +93,12 @@ export default function App() {
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement;
+      const modifier = event.metaKey || event.ctrlKey;
+      const editable = ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable;
+      const pressed = event.key.toLowerCase();
+      if (modifier && pressed === 'f') { event.preventDefault(); setSearchOpen(true); return; }
+      if (modifier && !editable && pressed === 'o') { event.preventDefault(); void handleRevealLibrary(); return; }
+      if (modifier && !editable && pressed === 'a') { event.preventDefault(); setModalOpen(true); return; }
       if (event.code === 'Space' && !['INPUT', 'TEXTAREA', 'BUTTON'].includes(target.tagName)) { event.preventDefault(); togglePlay(); }
     };
     window.addEventListener('keydown', key); return () => window.removeEventListener('keydown', key);
@@ -84,8 +113,13 @@ export default function App() {
   const handleChooseCover = async (trackId: number) => {
     setSaving(true);
     try {
+      const target = tracks.find((track) => track.id === trackId);
       const items = await chooseAlbumCover(trackId);
-      if (items) { setTracks(items); setToast('Cover updated'); }
+      if (items) {
+        setTracks(items);
+        if (target) setCoverCache((cached) => { const next = { ...cached }; delete next[coverKey(target)]; return next; });
+        setToast('Cover updated');
+      }
     } catch (error) { setToast(error instanceof Error ? error.message : 'Could not update cover'); }
     finally { setSaving(false); }
   };
@@ -93,8 +127,10 @@ export default function App() {
     setDeleting(true);
     try {
       const deletedIndex = tracks.findIndex((track) => track.id === trackId);
+      const target = tracks[deletedIndex];
       const items = await deleteTrack(trackId);
       setTracks(items);
+      if (target) setCoverCache((cached) => { const next = { ...cached }; delete next[coverKey(target)]; return next; });
       setSelectedId(items[Math.min(Math.max(deletedIndex, 0), items.length - 1)]?.id ?? null);
       if (playingId === trackId) { audioRef.current?.pause(); setPlaying(false); setPlayingId(null); setElapsed(0); }
       setToast('Track deleted');
@@ -132,11 +168,12 @@ export default function App() {
 
   const audioSrc = current && '__TAURI_INTERNALS__' in window ? convertFileSrc(current.filePath) : undefined;
   const filterLabel = filter.type === 'all' ? 'All Tracks' : filter.type === 'recent' ? 'Recent Imports' : filter.type === 'unsorted' ? 'Unsorted Tracks' : filter.type === 'downloads' ? 'Downloads' : filter.type === 'album' ? `${filter.albumArtist} / ${filter.album}` : filter.value;
+  const trackListLabel = search.trim() ? `Search: “${search.trim()}”` : filterLabel;
   return <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
-    <Toolbar search={search} onSearch={setSearch} onAdd={() => setModalOpen(true)} onRevealLibrary={handleRevealLibrary} />
-    <main className="flex min-h-0 flex-1 overflow-hidden"><Sidebar tracks={tracks} filter={filter} activeDownloads={downloads.length} onFilter={setFilter}/>{filter.type === 'downloads' ? <DownloadsPane jobs={downloads}/> : <TrackTable tracks={filtered} filterLabel={filterLabel} selectedId={selectedId} playingId={playingId} isPlaying={playing} onSelect={(track) => setSelectedId(track.id)} onPlay={playTrack}/>}<TrackInspector track={selected} saving={saving} deleting={deleting} onSave={handleSave} onChooseCover={handleChooseCover} onDelete={handleDelete} onReveal={revealInFinder}/></main>
-    <TransportBar track={current} playing={playing} elapsed={elapsed} volume={volume} onToggle={togglePlay} onPrev={() => stepTrack(-1)} onNext={() => stepTrack(1)} onSeek={(value) => { setElapsed(value); if (audioRef.current) audioRef.current.currentTime = value; }} onVolume={setVolume}/>
+    <Toolbar/>
+    <main className="flex min-h-0 flex-1 overflow-hidden"><Sidebar tracks={tracks} filter={filter} activeDownloads={downloads.length} searching={Boolean(search.trim())} onFilter={setFilter} onOpenSearch={() => setSearchOpen(true)} onAdd={() => setModalOpen(true)} onRevealLibrary={handleRevealLibrary}/>{filter.type === 'downloads' ? <DownloadsPane jobs={downloads}/> : <TrackTable tracks={filtered} filterLabel={trackListLabel} selectedId={selectedId} playingId={playingId} isPlaying={playing} onSelect={(track) => setSelectedId(track.id)} onPlay={playTrack}/>}<TrackInspector track={selected} coverDataUrl={selectedCover} saving={saving} deleting={deleting} onSave={handleSave} onChooseCover={handleChooseCover} onDelete={handleDelete} onReveal={revealInFinder}/></main>
+    <TransportBar track={currentWithCover} playing={playing} elapsed={elapsed} volume={volume} onToggle={togglePlay} onPrev={() => stepTrack(-1)} onNext={() => stepTrack(1)} onSeek={(value) => { setElapsed(value); if (audioRef.current) audioRef.current.currentTime = value; }} onVolume={setVolume}/>
     <audio ref={audioRef} src={audioSrc} onTimeUpdate={(event) => setElapsed(event.currentTarget.currentTime)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => stepTrack(1)}/>
-    <AddMusicModal open={modalOpen} importing={importing} onOpenChange={setModalOpen} onUrl={handleUrl} onLocal={handleLocal}/><DownloadToast jobs={downloads} onOpen={() => setFilter({ type: 'downloads' })}/>{toast && <div className="fixed bottom-24 left-1/2 z-[60] -translate-x-1/2 rounded-xl border border-slate-700 bg-slate-950/95 px-4 py-2 text-xs font-medium text-slate-100 shadow-xl">{toast}</div>}
+    <SearchDialog open={searchOpen} value={search} onOpenChange={setSearchOpen} onChange={setSearch}/><AddMusicModal open={modalOpen} importing={importing} onOpenChange={setModalOpen} onUrl={handleUrl} onLocal={handleLocal}/><DownloadToast jobs={downloads} onOpen={() => setFilter({ type: 'downloads' })}/>{toast && <div className="fixed bottom-24 left-1/2 z-[60] -translate-x-1/2 rounded-xl border border-slate-700 bg-slate-950/95 px-4 py-2 text-xs font-medium text-slate-100 shadow-xl">{toast}</div>}
   </div>;
 }

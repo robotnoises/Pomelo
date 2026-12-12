@@ -11,6 +11,11 @@ export async function listTracks(): Promise<Track[]> {
   return invoke<Track[]>('list_tracks');
 }
 
+export async function getTrackCover(trackId: number): Promise<string | null> {
+  if (!isTauri()) return browserTracks.find((track) => track.id === trackId)?.coverDataUrl ?? null;
+  return invoke<string | null>('get_track_cover', { trackId });
+}
+
 export async function rescanLibrary(): Promise<Track[]> {
   if (!isTauri()) return structuredClone(browserTracks);
   return invoke<Track[]>('rescan_library');

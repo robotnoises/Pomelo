@@ -1,22 +1,40 @@
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, FolderOpen, Plus, Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { LibraryFilter, Track } from '../types';
 import { ScrollArea } from './ui/scroll-area';
 import { Button } from './ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from './ui/collapsible';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from './ui/tooltip';
 import { cn } from '../lib/utils';
 
-type Props = { tracks: Track[]; filter: LibraryFilter; activeDownloads?: number; onFilter: (filter: LibraryFilter) => void };
+type Props = {
+  tracks: Track[];
+  filter: LibraryFilter;
+  activeDownloads?: number;
+  searching?: boolean;
+  onFilter: (filter: LibraryFilter) => void;
+  onOpenSearch?: () => void;
+  onRevealLibrary?: () => void;
+  onAdd?: () => void;
+};
 const active = (filter: LibraryFilter, type: LibraryFilter['type'], value?: string) => filter.type === type && (!value || ('value' in filter && filter.value === value));
 
-export function Sidebar({ tracks, filter, activeDownloads = 0, onFilter }: Props) {
+export function Sidebar({ tracks, filter, activeDownloads = 0, searching = false, onFilter, onOpenSearch, onRevealLibrary, onAdd }: Props) {
   const artists = [...new Set(tracks.map((track) => track.albumArtist).filter(Boolean))].sort();
   const artistAlbums = artists.map((artist) => ({ artist, albums: [...new Set(tracks.filter((track) => track.albumArtist === artist).map((track) => track.album).filter(Boolean))].sort() }));
   const [expandedArtists, setExpandedArtists] = useState<Set<string>>(() => readExpandedArtists());
   useEffect(() => { localStorage.setItem('jukejamz.expandedAlbumArtists', JSON.stringify([...expandedArtists])); }, [expandedArtists]);
   const unsortedCount = tracks.filter((track) => !track.artist.trim() || !track.albumArtist.trim()).length;
   const recentCount = tracks.filter((track) => Date.now() / 1000 - track.updatedAt < 86400 * 7).length;
-  return <aside className="mac-sidebar flex w-[clamp(280px,22vw,320px)] shrink-0 flex-col border-r border-slate-800 p-4">
+  const isMac = navigator.platform.toLowerCase().includes('mac');
+  return <aside className="mac-sidebar flex w-[280px] shrink-0 flex-col border-r border-slate-800 p-4">
+    {onOpenSearch && onRevealLibrary && onAdd && <TooltipProvider delayDuration={900}>
+      <div className="mb-4 grid h-9 shrink-0 grid-cols-3 gap-px overflow-hidden rounded-lg border border-slate-800 bg-slate-800">
+        <SidebarAction label="Search library" shortcut={isMac ? '⌘F' : 'Ctrl F'} keyShortcuts="Meta+F Control+F" active={searching} onClick={onOpenSearch}><Search/></SidebarAction>
+        <SidebarAction label="Reveal library in Finder" shortcut={isMac ? '⌘O' : 'Ctrl O'} keyShortcuts="Meta+O Control+O" onClick={onRevealLibrary}><FolderOpen/></SidebarAction>
+        <SidebarAction label="Add music" shortcut={isMac ? '⌘A' : 'Ctrl A'} keyShortcuts="Meta+A Control+A" accent onClick={onAdd}><Plus/></SidebarAction>
+      </div>
+    </TooltipProvider>}
     <ScrollArea className="min-h-0 flex-1">
       <SectionLabel>Library</SectionLabel>
       <nav className="space-y-1">
@@ -31,6 +49,13 @@ export function Sidebar({ tracks, filter, activeDownloads = 0, onFilter }: Props
       </nav>
     </ScrollArea>
   </aside>;
+}
+
+function SidebarAction({ label, shortcut, keyShortcuts, active, accent, onClick, children }: { label: string; shortcut: string; keyShortcuts: string; active?: boolean; accent?: boolean; onClick: () => void; children: React.ReactNode }) {
+  return <Tooltip>
+    <TooltipTrigger asChild><button type="button" onClick={onClick} aria-label={label} aria-keyshortcuts={keyShortcuts} aria-pressed={label === 'Search library' ? active : undefined} className={cn('flex items-center justify-center bg-slate-950 text-slate-500 transition-colors hover:bg-slate-800 hover:text-slate-200 focus-visible:z-10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500/60 [&_svg]:h-4 [&_svg]:w-4', active && 'bg-slate-800 text-blue-400', accent && 'text-blue-400 hover:text-blue-300')}>{children}</button></TooltipTrigger>
+    <TooltipContent side="top" sideOffset={10} className="flex items-center gap-3 bg-slate-900/95 backdrop-blur-sm"><span>{label}</span><kbd className="rounded border border-slate-700 bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] text-slate-400">{shortcut}</kbd></TooltipContent>
+  </Tooltip>;
 }
 
 function SectionLabel({ children, className }: { children: React.ReactNode; className?: string }) { return <h3 className={cn('mb-2 px-2 text-xs font-medium text-slate-500', className)}>{children}</h3>; }

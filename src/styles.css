@@ -10,18 +10,19 @@
 @tailwind utilities;
 
 @layer base {
-  :root { color-scheme: dark; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #020617; font-synthesis: none; }
+  :root { color-scheme: dark; font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: #0b0b0c; font-synthesis: none; }
   * { box-sizing: border-box; }
   html, body, #root { width: 100%; height: 100%; margin: 0; overflow: hidden; }
-  body { min-width: 1000px; background: #020617; color: #f1f5f9; -webkit-font-smoothing: antialiased; }
+  body { min-width: 1000px; background: #0b0b0c; color: #f4f4f5; -webkit-font-smoothing: antialiased; }
   button, input { font: inherit; }
   ::selection { background: rgba(59,130,246,.35); }
 }
 
-.mac-toolbar { background: #171d28; box-shadow: inset 0 1px 0 rgba(255,255,255,.05); }
-.mac-sidebar { background: #111620; }
-.mac-inspector { background: #111620; }
-.mac-transport { background: #171d28; box-shadow: inset 0 1px 0 rgba(255,255,255,.05); }
+.mac-toolbar { background: #0b0b0c; box-shadow: inset 0 1px 0 rgba(255,255,255,.03); }
+.mac-sidebar { background: #111113; }
+.mac-content { background: #161618; }
+.mac-inspector { background: #111113; }
+.mac-transport { background: #18181b; box-shadow: inset 0 1px 0 rgba(255,255,255,.04); }
 .cover-bezel { box-shadow: 0 10px 24px -4px rgba(0,0,0,.55), 0 2px 6px -1px rgba(0,0,0,.4); }
 .cover-bezel::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(135deg, rgba(255,255,255,.28) 0%, rgba(255,255,255,.05) 38%, rgba(255,255,255,0) 60%); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 0 0 1px rgba(255,255,255,.1); pointer-events: none; }
 .equalizer { display: inline-flex; width: 14px; height: 13px; align-items: flex-end; gap: 2px; }
@@ -30,4 +31,4 @@
 @keyframes eq-bounce { 0%,100% { height: 25%; } 50% { height: 100%; } }
 .download-progress { animation: download-slide 1.2s ease-in-out infinite; }
 @keyframes download-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(310%); } }
-::-webkit-scrollbar { width: 7px; height: 7px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { border-radius: 999px; background: rgba(100,116,139,.5); } ::-webkit-scrollbar-thumb:hover { background: rgba(100,116,139,.75); }
+::-webkit-scrollbar { width: 7px; height: 7px; } ::-webkit-scrollbar-track { background: transparent; } ::-webkit-scrollbar-thumb { border-radius: 999px; background: rgba(139,139,148,.42); } ::-webkit-scrollbar-thumb:hover { background: rgba(170,170,177,.58); }

@@ -5,7 +5,12 @@ use tauri::State;
 #[tauri::command]
 pub fn list_tracks(state: State<AppState>) -> Result<Vec<Track>, String> {
     let db = state.db.lock().map_err(|_| "Database lock failed")?;
-    library::list_with_covers(&db)
+    crate::db::list(&db)
+}
+#[tauri::command]
+pub fn get_track_cover(state: State<AppState>, track_id: i64) -> Result<Option<String>, String> {
+    let db = state.db.lock().map_err(|_| "Database lock failed")?;
+    library::track_cover_data_url(&db, track_id)
 }
 #[tauri::command]
 pub fn rescan_library(state: State<AppState>) -> Result<Vec<Track>, String> {
