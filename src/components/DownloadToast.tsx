@@ -41,7 +41,9 @@ export function DownloadToast({
     const current = activeJobs[activeJobs.length - 1]
     const detail =
         activeJobs.length === 1
-            ? `${current.status === "preparing" ? "Preparing" : "Downloading"} from ${sourceHost(current.source)}`
+            ? current.playlist
+                ? `${current.status === "preparing" ? "Preparing" : "Downloading"} ${current.entryCount ? `${current.entryCount} tracks` : "playlist"} from ${sourceHost(current.source)}`
+                : `${current.status === "preparing" ? "Preparing" : "Downloading"} from ${sourceHost(current.source)}`
             : `${activeJobs.length} downloads in progress`
 
     return (
@@ -56,7 +58,9 @@ export function DownloadToast({
             />
             <span className="min-w-0 flex-1">
                 <strong className="block text-[13px] font-medium text-slate-100">
-                    Processing music
+                    {current.playlist
+                        ? "Processing playlist"
+                        : "Processing music"}
                 </strong>
                 <span className="mt-0.5 block truncate text-xs text-slate-400">
                     {detail}

@@ -13,9 +13,12 @@ const jobs: DownloadJob[] = [
     },
     {
         id: "2",
-        source: "https://soundcloud.com/artist/live-session",
+        source: "https://www.youtube.com/playlist?list=PL123",
         status: "preparing",
         startedAt: now - 8_000,
+        title: "Weekend Road Trip",
+        playlist: true,
+        entryCount: 18,
     },
     {
         id: "3",

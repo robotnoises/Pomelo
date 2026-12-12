@@ -23,7 +23,7 @@ pub fn run() {
             app.manage(AppState { db: Arc::new(Mutex::new(connection)) });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![commands::list_tracks, commands::get_track_cover, commands::rescan_library, commands::save_track_tags, commands::delete_track, commands::import_local_files, commands::replace_album_cover, commands::ingest_url, commands::reveal_in_finder])
+        .invoke_handler(tauri::generate_handler![commands::list_tracks, commands::get_track_cover, commands::rescan_library, commands::save_track_tags, commands::delete_track, commands::import_local_files, commands::replace_album_cover, commands::inspect_url, commands::ingest_url, commands::reveal_in_finder])
         .run(tauri::generate_context!())
         .expect("error while running Pomelo");
 }

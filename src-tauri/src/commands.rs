@@ -38,11 +38,18 @@ pub fn replace_album_cover(state: State<AppState>, track_id: i64, image_path: St
     library::replace_album_cover(&db, track_id, image_path)
 }
 #[tauri::command]
-pub async fn ingest_url(state: State<'_, AppState>, url: String) -> Result<Vec<Track>, String> {
+pub async fn inspect_url(url: String) -> Result<ingest::UrlInspection, String> {
+    tauri::async_runtime::spawn_blocking(move || ingest::inspect_url(&url))
+        .await
+        .map_err(|error| format!("Inspection task failed: {error}"))?
+}
+#[tauri::command]
+pub async fn ingest_url(state: State<'_, AppState>, url: String, playlist: bool) -> Result<Vec<Track>, String> {
     let database = std::sync::Arc::clone(&state.db);
     tauri::async_runtime::spawn_blocking(move || {
+        ingest::from_url(&url, playlist)?;
         let db = database.lock().map_err(|_| "Database lock failed")?;
-        ingest::from_url(&db, &url)
+        library::scan(&db)
     })
     .await
     .map_err(|error| format!("Download task failed: {error}"))?

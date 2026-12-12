@@ -33,6 +33,20 @@ export type IngestProgress = {
     percent: number | null
 }
 
+export type UrlInspection = {
+    kind: "track" | "playlist"
+    title?: string
+    entryCount?: number
+    canDownloadSingle: boolean
+}
+
+export type UrlIngestRequest = {
+    url: string
+    playlist: boolean
+    title?: string
+    entryCount?: number
+}
+
 export type DownloadJob = {
     id: string
     source: string
@@ -43,4 +57,7 @@ export type DownloadJob = {
     title?: string
     artist?: string
     album?: string
+    playlist?: boolean
+    entryCount?: number
+    importedCount?: number
 }

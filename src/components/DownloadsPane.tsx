@@ -18,13 +18,20 @@ import {
     TableRow,
 } from "./ui/table"
 
-const statusLabel = (status: DownloadJob["status"]) =>
-    ({
-        preparing: "Preparing tools",
-        downloading: "Downloading audio",
-        completed: "Added to Recent Imports",
-        failed: "Download failed",
-    })[status]
+const statusLabel = (job: DownloadJob) => {
+    if (job.status === "preparing")
+        return job.playlist ? "Preparing playlist" : "Preparing tools"
+
+    if (job.status === "downloading")
+        return job.playlist ? "Downloading playlist" : "Downloading audio"
+
+    if (job.status === "completed")
+        return job.playlist
+            ? `Added ${job.importedCount ?? 0} ${job.importedCount === 1 ? "track" : "tracks"}`
+            : "Added to Recent Imports"
+
+    return "Download failed"
+}
 
 const elapsed = (job: DownloadJob, now: number) => {
     const end = job.finishedAt ?? now
@@ -123,7 +130,7 @@ export function DownloadsPane({ jobs, onRetry, onDismiss }: Props) {
                                             />
                                         )}
                                         <span className="truncate font-medium text-slate-200">
-                                            {statusLabel(job.status)}
+                                            {statusLabel(job)}
                                         </span>
                                     </div>
                                 </TableCell>
@@ -135,10 +142,26 @@ export function DownloadsPane({ jobs, onRetry, onDismiss }: Props) {
                                                     {job.title}
                                                 </span>
                                                 <span className="mt-0.5 block truncate text-xs text-slate-500">
-                                                    {[job.artist, job.album]
-                                                        .filter(Boolean)
-                                                        .join(" · ") ||
-                                                        sourceHost(job.source)}
+                                                    {job.playlist
+                                                        ? [
+                                                              job.entryCount
+                                                                  ? `${job.entryCount} tracks`
+                                                                  : undefined,
+                                                              sourceHost(
+                                                                  job.source,
+                                                              ),
+                                                          ]
+                                                              .filter(Boolean)
+                                                              .join(" · ")
+                                                        : [
+                                                              job.artist,
+                                                              job.album,
+                                                          ]
+                                                              .filter(Boolean)
+                                                              .join(" · ") ||
+                                                          sourceHost(
+                                                              job.source,
+                                                          )}
                                                 </span>
                                             </>
                                         ) : (

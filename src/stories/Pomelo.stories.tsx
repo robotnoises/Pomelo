@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useState } from "react"
+import { expect, userEvent, within } from "storybook/test"
 import App from "../App"
 import { AddMusicModal } from "../components/AddMusicModal"
 import { DeleteTrackDialog } from "../components/DeleteTrackDialog"
@@ -61,6 +62,32 @@ export const AddMusic: Story = {
             onLocal={() => {}}
         />
     ),
+}
+
+export const AddMusicPlaylist: Story = {
+    render: () => (
+        <AddMusicModal
+            open
+            importing={false}
+            onOpenChange={() => {}}
+            onUrl={() => {}}
+            onLocal={() => {}}
+        />
+    ),
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement.ownerDocument.body)
+        const input = await canvas.findByPlaceholderText(
+            "YouTube, SoundCloud, or Bandcamp URL",
+        )
+
+        await userEvent.type(
+            input,
+            "https://www.youtube.com/watch?v=demo&list=PL123",
+        )
+        await userEvent.click(canvas.getByRole("button", { name: "Download" }))
+
+        await expect(canvas.findByText("12 tracks found")).resolves.toBeTruthy()
+    },
 }
 
 export const DeleteTrack: Story = {

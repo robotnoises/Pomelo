@@ -20,7 +20,13 @@ import {
     revealInFinder,
     saveTrack,
 } from "./api"
-import type { DownloadJob, LibraryFilter, Track, TrackUpdate } from "./types"
+import type {
+    DownloadJob,
+    LibraryFilter,
+    Track,
+    TrackUpdate,
+    UrlIngestRequest,
+} from "./types"
 
 const coverKey = (track: Track) =>
     track.albumArtist.trim() && track.album !== "Unsorted Tracks"
@@ -379,8 +385,8 @@ export default function App() {
         }
     }
 
-    const handleUrl = async (url: string) => {
-        if (!url.trim()) {
+    const handleUrl = async (request: UrlIngestRequest) => {
+        if (!request.url.trim()) {
             showToast("Paste a URL first", "error")
             return
         }
@@ -391,7 +397,15 @@ export default function App() {
         setModalOpen(false)
         setDownloads((jobs) => [
             ...jobs,
-            { id, source: url, status: "preparing", startedAt: Date.now() },
+            {
+                id,
+                source: request.url,
+                status: "preparing",
+                startedAt: Date.now(),
+                title: request.title,
+                playlist: request.playlist,
+                entryCount: request.entryCount,
+            },
         ])
         const stageTimer = window.setTimeout(
             () =>
@@ -406,10 +420,11 @@ export default function App() {
         )
 
         try {
-            const items = await ingestUrl(url)
-            const imported = items
+            const items = await ingestUrl(request)
+            const importedTracks = items
                 .filter((track) => !knownTrackIds.has(track.id))
-                .sort((a, b) => b.id - a.id)[0]
+                .sort((a, b) => b.id - a.id)
+            const imported = importedTracks[0]
 
             setTracks(items)
             setDownloads((jobs) =>
@@ -419,9 +434,16 @@ export default function App() {
                               ...job,
                               status: "completed",
                               finishedAt: Date.now(),
-                              title: imported?.title,
-                              artist: imported?.artist,
-                              album: imported?.album,
+                              title: request.playlist
+                                  ? request.title
+                                  : imported?.title,
+                              artist: request.playlist
+                                  ? undefined
+                                  : imported?.artist,
+                              album: request.playlist
+                                  ? undefined
+                                  : imported?.album,
+                              importedCount: importedTracks.length,
                           }
                         : job,
                 ),
@@ -434,9 +456,11 @@ export default function App() {
             )
 
             showToast(
-                imported
-                    ? `Added “${imported.title}” to Recent Imports`
-                    : "Download added to Recent Imports",
+                request.playlist
+                    ? `Added ${importedTracks.length} ${importedTracks.length === 1 ? "track" : "tracks"} from the playlist`
+                    : imported
+                      ? `Added “${imported.title}” to Recent Imports`
+                      : "Download added to Recent Imports",
                 "success",
                 { label: "View", run: () => setFilter({ type: "recent" }) },
             )
@@ -540,7 +564,12 @@ export default function App() {
                             setDownloads((items) =>
                                 items.filter((item) => item.id !== job.id),
                             )
-                            void handleUrl(job.source)
+                            void handleUrl({
+                                url: job.source,
+                                playlist: Boolean(job.playlist),
+                                title: job.title,
+                                entryCount: job.entryCount,
+                            })
                         }}
                         onDismiss={(id) =>
                             setDownloads((jobs) =>

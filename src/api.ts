@@ -1,7 +1,12 @@
 import { invoke } from "@tauri-apps/api/core"
 import { open } from "@tauri-apps/plugin-dialog"
 import { sampleTracks } from "./sampleData"
-import type { Track, TrackUpdate } from "./types"
+import type {
+    Track,
+    TrackUpdate,
+    UrlIngestRequest,
+    UrlInspection,
+} from "./types"
 
 const isTauri = () => "__TAURI_INTERNALS__" in window
 
@@ -104,13 +109,34 @@ export async function importLocalMusic(): Promise<Track[]> {
     return invoke<Track[]>("import_local_files", { paths })
 }
 
-export async function ingestUrl(url: string): Promise<Track[]> {
+export async function inspectUrl(url: string): Promise<UrlInspection> {
     if (!url.trim()) throw new Error("Paste a URL first.")
+
+    if (!isTauri()) {
+        const parsed = new URL(url)
+        const playlist = parsed.searchParams.has("list")
+
+        return {
+            kind: playlist ? "playlist" : "track",
+            title: playlist ? "YouTube playlist" : undefined,
+            entryCount: playlist ? 12 : undefined,
+            canDownloadSingle: parsed.searchParams.has("v"),
+        }
+    }
+
+    return invoke<UrlInspection>("inspect_url", { url })
+}
+
+export async function ingestUrl(request: UrlIngestRequest): Promise<Track[]> {
+    if (!request.url.trim()) throw new Error("Paste a URL first.")
 
     if (!isTauri()) {
         await new Promise((resolve) => setTimeout(resolve, 900))
         return structuredClone(browserTracks)
     }
 
-    return invoke<Track[]>("ingest_url", { url })
+    return invoke<Track[]>("ingest_url", {
+        url: request.url,
+        playlist: request.playlist,
+    })
 }
