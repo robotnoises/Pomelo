@@ -26,15 +26,20 @@ export function AddMusicModal({
     onLocal,
 }: Props) {
     const [url, setUrl] = useState("")
+
     useEffect(() => {
         if (!open) setUrl("")
     }, [open])
+
     const submitUrl = () => {
         const source = url.trim()
+
         if (!source) return
+
         setUrl("")
         onUrl(source)
     }
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-2xl rounded-2xl">

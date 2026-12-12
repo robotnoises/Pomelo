@@ -20,6 +20,7 @@ type Props = {
     onSelect: (track: Track) => void
     onPlay: (track: Track) => void
 }
+
 const time = (seconds: number) =>
     `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
 const ROW_HEIGHT = 48
@@ -53,49 +54,67 @@ export function TrackTable({
         startWidths: number[]
         tableWidth: number
     } | null>(null)
+
     const [scrollTop, setScrollTop] = useState(0)
     const [viewportHeight, setViewportHeight] = useState(480)
     const [columnWidths, setColumnWidths] = useState<number[]>(readColumnWidths)
+
     useEffect(() => {
         const element = scrollRef.current
+
         if (!element) return
+
         const updateHeight = () => setViewportHeight(element.clientHeight)
+
         updateHeight()
+
         const observer = new ResizeObserver(updateHeight)
+
         observer.observe(element)
+
         return () => observer.disconnect()
     }, [])
+
     useEffect(() => {
         if (scrollRef.current) scrollRef.current.scrollTop = 0
         setScrollTop(0)
     }, [tracks])
+
     useEffect(() => {
         localStorage.setItem(
             "pomelo.trackColumnWidths",
             JSON.stringify(columnWidths),
         )
     }, [columnWidths])
+
     const startResize = (
         event: React.PointerEvent<HTMLDivElement>,
         index: number,
     ) => {
         event.preventDefault()
+
         const tableWidth = tableRef.current?.getBoundingClientRect().width ?? 1
+
         resizeRef.current = {
             index,
             startX: event.clientX,
             startWidths: columnWidths,
             tableWidth,
         }
+
         event.currentTarget.setPointerCapture(event.pointerId)
         document.body.style.cursor = "ew-resize"
         document.body.style.userSelect = "none"
     }
+
     const moveResize = (event: React.PointerEvent<HTMLDivElement>) => {
         const resize = resizeRef.current
+
         if (!resize) return
+
         const deltaPercent =
             ((event.clientX - resize.startX) / resize.tableWidth) * 100
+
         setColumnWidths(
             resizeColumns(
                 resize.startWidths,
@@ -105,19 +124,23 @@ export function TrackTable({
             ),
         )
     }
+
     const finishResize = (event: React.PointerEvent<HTMLDivElement>) => {
         if (event.currentTarget.hasPointerCapture(event.pointerId))
             event.currentTarget.releasePointerCapture(event.pointerId)
+
         resizeRef.current = null
         document.body.style.cursor = ""
         document.body.style.userSelect = ""
     }
+
     const nudgeResize = (index: number, direction: number) => {
         const tableWidth = tableRef.current?.getBoundingClientRect().width ?? 1
         setColumnWidths((widths) =>
             resizeColumns(widths, index, direction, tableWidth),
         )
     }
+
     const start = Math.max(
         0,
         Math.floor(Math.max(0, scrollTop - HEADER_HEIGHT) / ROW_HEIGHT) -
@@ -130,6 +153,7 @@ export function TrackTable({
     const visibleTracks = tracks.slice(start, end)
     const topSpacer = start * ROW_HEIGHT
     const bottomSpacer = (tracks.length - end) * ROW_HEIGHT
+
     return (
         <section className="mac-content relative flex min-w-0 flex-1 flex-col overflow-hidden">
             <div className="flex h-12 shrink-0 items-center border-b border-slate-800 px-4">
@@ -225,6 +249,7 @@ export function TrackTable({
                         {visibleTracks.map((track, index) => {
                             const selectedRow = selectedId === track.id
                             const current = playingId === track.id
+
                             return (
                                 <TableRow
                                     key={track.id}
@@ -378,6 +403,7 @@ function resizeColumns(
         minimumCurrent - widths[index],
         Math.min(widths[index + 1] - minimumNext, deltaPercent),
     )
+
     next[index] = widths[index] + clampedDelta
     next[index + 1] = widths[index + 1] - clampedDelta
     return next
@@ -401,5 +427,6 @@ function readColumnWidths(): number[] {
     } catch {
         /* Use defaults when saved widths are unavailable. */
     }
+
     return DEFAULT_COLUMN_WIDTHS
 }

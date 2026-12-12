@@ -57,16 +57,22 @@ export default function App() {
     useEffect(() => {
         listTracks().then((items) => {
             setTracks(items)
+
             const initial = items.find((track) => track.id === 1) ?? items[0]
+
             setSelectedId(initial?.id ?? null)
             setPlayingId(initial?.id ?? null)
         })
     }, [])
+
     useEffect(() => {
         if (!toast) return
+
         const timer = setTimeout(() => setToast(null), 5000)
+
         return () => clearTimeout(timer)
     }, [toast])
+
     const showToast = (
         message: string,
         tone: ToastTone = "info",
@@ -78,9 +84,11 @@ export default function App() {
             actionLabel: action?.label,
             onAction: action?.run,
         })
+
     useEffect(() => {
         if (audioRef.current) audioRef.current.volume = volume
     }, [volume])
+
     useEffect(() => {
         if (filter.type === "downloads" && downloads.length === 0)
             setFilter({ type: "recent" })
@@ -94,22 +102,28 @@ export default function App() {
         () => (current ? { ...current, coverDataUrl: currentCover } : null),
         [current, currentCover],
     )
+
     useEffect(() => {
         for (const track of [selected, current]) {
             if (!track) continue
+
             const key = coverKey(track)
             if (
                 Object.prototype.hasOwnProperty.call(coverCache, key) ||
                 requestedCovers.current.has(key)
             )
                 continue
+
             requestedCovers.current.add(key)
+
             void getTrackCover(track.id)
                 .then((cover) =>
                     setCoverCache((cached) => {
                         const next = { ...cached, [key]: cover }
                         const keys = Object.keys(next)
+
                         if (keys.length > 64) delete next[keys[0]]
+
                         return next
                     }),
                 )
@@ -119,6 +133,7 @@ export default function App() {
                 .finally(() => requestedCovers.current.delete(key))
         }
     }, [selected, current, coverCache])
+
     const filtered = useMemo(
         () =>
             tracks
@@ -128,50 +143,62 @@ export default function App() {
                         Date.now() / 1000 - track.updatedAt >= 86400 * 7
                     )
                         return false
+
                     if (
                         filter.type === "unsorted" &&
                         track.artist.trim() &&
                         track.albumArtist.trim()
                     )
                         return false
+
                     if (
                         filter.type === "artist" &&
                         track.albumArtist !== filter.value
                     )
                         return false
+
                     if (
                         filter.type === "album" &&
                         (track.albumArtist !== filter.albumArtist ||
                             track.album !== filter.album)
                     )
                         return false
+
                     if (
                         filter.type === "tag" &&
                         !track.tags.includes(filter.value)
                     )
                         return false
+
                     const haystack =
                         `${track.title} ${track.artist} ${track.album} ${track.albumArtist} ${track.tags.join(" ")}`.toLowerCase()
+
                     return haystack.includes(search.toLowerCase())
                 })
                 .sort((a, b) => {
                     if (filter.type === "recent")
                         return b.updatedAt - a.updatedAt
+
                     const artistOrder = a.albumArtist.localeCompare(
                         b.albumArtist,
                         undefined,
                         { sensitivity: "base" },
                     )
+
                     if (artistOrder) return artistOrder
+
                     const albumOrder = a.album.localeCompare(
                         b.album,
                         undefined,
                         { sensitivity: "base" },
                     )
+
                     if (albumOrder) return albumOrder
+
                     const trackOrder =
                         (a.trackNum ?? Number.MAX_SAFE_INTEGER) -
                         (b.trackNum ?? Number.MAX_SAFE_INTEGER)
+
                     return (
                         trackOrder ||
                         a.title.localeCompare(b.title, undefined, {
@@ -191,15 +218,20 @@ export default function App() {
             audioRef.current?.play().catch(() => undefined),
         )
     }
+
     const togglePlay = () => {
         if (!current && selected) return playTrack(selected)
         if (!current) return
+
         if (playing) audioRef.current?.pause()
         else audioRef.current?.play().catch(() => undefined)
+
         setPlaying(!playing)
     }
+
     const stepTrack = (direction: number) => {
         if (!tracks.length) return
+
         const index = Math.max(
             0,
             tracks.findIndex((track) => track.id === playingId),
@@ -215,21 +247,25 @@ export default function App() {
                 ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) ||
                 target.isContentEditable
             const pressed = event.key.toLowerCase()
+
             if (modifier && pressed === "f") {
                 event.preventDefault()
                 setSearchOpen(true)
                 return
             }
+
             if (modifier && !editable && pressed === "o") {
                 event.preventDefault()
                 void handleRevealLibrary()
                 return
             }
+
             if (modifier && !editable && pressed === "a") {
                 event.preventDefault()
                 setModalOpen(true)
                 return
             }
+
             if (
                 event.code === "Space" &&
                 !["INPUT", "TEXTAREA", "BUTTON"].includes(target.tagName)
@@ -238,14 +274,18 @@ export default function App() {
                 togglePlay()
             }
         }
+
         window.addEventListener("keydown", key)
+
         return () => window.removeEventListener("keydown", key)
     })
 
     const handleSave = async (update: TrackUpdate) => {
         setSaving(true)
+
         try {
             const saved = await saveTrack(update)
+
             setTracks((items) =>
                 items.map((item) => (item.id === saved.id ? saved : item)),
             )
@@ -261,19 +301,25 @@ export default function App() {
             setSaving(false)
         }
     }
+
     const handleChooseCover = async (trackId: number) => {
         setSaving(true)
+
         try {
             const target = tracks.find((track) => track.id === trackId)
             const items = await chooseAlbumCover(trackId)
+
             if (items) {
                 setTracks(items)
                 if (target)
                     setCoverCache((cached) => {
                         const next = { ...cached }
+
                         delete next[coverKey(target)]
+
                         return next
                     })
+
                 showToast("Cover updated", "success")
             }
         } catch (error) {
@@ -287,31 +333,39 @@ export default function App() {
             setSaving(false)
         }
     }
+
     const handleDelete = async (trackId: number) => {
         setDeleting(true)
+
         try {
             const deletedIndex = tracks.findIndex(
                 (track) => track.id === trackId,
             )
             const target = tracks[deletedIndex]
             const items = await deleteTrack(trackId)
+
             setTracks(items)
             if (target)
                 setCoverCache((cached) => {
                     const next = { ...cached }
+
                     delete next[coverKey(target)]
+
                     return next
                 })
+
             setSelectedId(
                 items[Math.min(Math.max(deletedIndex, 0), items.length - 1)]
                     ?.id ?? null,
             )
+
             if (playingId === trackId) {
                 audioRef.current?.pause()
                 setPlaying(false)
                 setPlayingId(null)
                 setElapsed(0)
             }
+
             showToast("Track deleted", "success")
         } catch (error) {
             showToast(
@@ -324,13 +378,16 @@ export default function App() {
             setDeleting(false)
         }
     }
+
     const handleUrl = async (url: string) => {
         if (!url.trim()) {
             showToast("Paste a URL first", "error")
             return
         }
+
         const id = crypto.randomUUID()
         const knownTrackIds = new Set(tracks.map((track) => track.id))
+
         setModalOpen(false)
         setDownloads((jobs) => [
             ...jobs,
@@ -347,11 +404,13 @@ export default function App() {
                 ),
             1200,
         )
+
         try {
             const items = await ingestUrl(url)
             const imported = items
                 .filter((track) => !knownTrackIds.has(track.id))
                 .sort((a, b) => b.id - a.id)[0]
+
             setTracks(items)
             setDownloads((jobs) =>
                 jobs.map((job) =>
@@ -367,11 +426,13 @@ export default function App() {
                         : job,
                 ),
             )
+
             window.setTimeout(
                 () =>
                     setDownloads((jobs) => jobs.filter((job) => job.id !== id)),
                 10_000,
             )
+
             showToast(
                 imported
                     ? `Added “${imported.title}” to Recent Imports`
@@ -382,6 +443,7 @@ export default function App() {
         } catch (error) {
             const message =
                 error instanceof Error ? error.message : "Download failed"
+
             setDownloads((jobs) =>
                 jobs.map((job) =>
                     job.id === id
@@ -399,11 +461,15 @@ export default function App() {
             window.clearTimeout(stageTimer)
         }
     }
+
     const handleLocal = async () => {
         setImporting(true)
+
         try {
             const items = await importLocalMusic()
+
             if (items.length) setTracks(items)
+
             setModalOpen(false)
             showToast("Music imported", "success")
         } catch (error) {
@@ -415,6 +481,7 @@ export default function App() {
             setImporting(false)
         }
     }
+
     const handleRevealLibrary = async () => {
         try {
             await revealInFinder()
@@ -450,6 +517,7 @@ export default function App() {
     const activeDownloadCount = downloads.filter(
         (job) => job.status === "preparing" || job.status === "downloading",
     ).length
+
     return (
         <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
             <Toolbar />

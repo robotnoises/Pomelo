@@ -28,6 +28,7 @@ type Props = {
     onSeek: (value: number) => void
     onVolume: (value: number) => void
 }
+
 const time = (seconds: number) =>
     `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`
 
@@ -43,6 +44,7 @@ export function TransportBar({
     onVolume,
 }: Props) {
     const duration = track?.durationSecs ?? 0
+
     return (
         <TooltipProvider>
             <footer className="mac-transport grid h-[88px] shrink-0 grid-cols-[260px_minmax(280px,1fr)_180px] items-center gap-4 border-t border-slate-800 px-5">
@@ -120,6 +122,7 @@ export function TransportBar({
         </TooltipProvider>
     )
 }
+
 function TransportButton({
     label,
     onClick,

@@ -2,10 +2,12 @@ import * as React from "react"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { X } from "lucide-react"
 import { cn } from "../../lib/utils"
+
 export const Dialog = DialogPrimitive.Root
 export const DialogTrigger = DialogPrimitive.Trigger
 export const DialogClose = DialogPrimitive.Close
 export const DialogPortal = DialogPrimitive.Portal
+
 export const DialogOverlay = React.forwardRef<
     React.ElementRef<typeof DialogPrimitive.Overlay>,
     React.ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
@@ -19,10 +21,13 @@ export const DialogOverlay = React.forwardRef<
         {...props}
     />
 ))
+
 DialogOverlay.displayName = "DialogOverlay"
+
 type DialogContentProps = React.ComponentPropsWithoutRef<
     typeof DialogPrimitive.Content
 > & { showClose?: boolean }
+
 export const DialogContent = React.forwardRef<
     React.ElementRef<typeof DialogPrimitive.Content>,
     DialogContentProps
@@ -47,7 +52,9 @@ export const DialogContent = React.forwardRef<
         </DialogPrimitive.Content>
     </DialogPortal>
 ))
+
 DialogContent.displayName = "DialogContent"
+
 export function DialogHeader({
     className,
     ...props
@@ -62,6 +69,7 @@ export function DialogHeader({
         />
     )
 }
+
 export const DialogTitle = React.forwardRef<
     React.ElementRef<typeof DialogPrimitive.Title>,
     React.ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
@@ -72,7 +80,9 @@ export const DialogTitle = React.forwardRef<
         {...props}
     />
 ))
+
 DialogTitle.displayName = "DialogTitle"
+
 export const DialogDescription = React.forwardRef<
     React.ElementRef<typeof DialogPrimitive.Description>,
     React.ComponentPropsWithoutRef<typeof DialogPrimitive.Description>
@@ -83,4 +93,5 @@ export const DialogDescription = React.forwardRef<
         {...props}
     />
 ))
+
 DialogDescription.displayName = "DialogDescription"

@@ -15,4 +15,5 @@ export const Input = React.forwardRef<
         {...props}
     />
 ))
+
 Input.displayName = "Input"

@@ -16,6 +16,7 @@ const badgeVariants = cva(
         defaultVariants: { variant: "default" },
     },
 )
+
 export function Badge({
     className,
     variant,

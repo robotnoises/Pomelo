@@ -25,6 +25,7 @@ export function AppToast({
     onDismiss,
 }: Props) {
     const Icon = icons[tone]
+
     return (
         <div
             role={tone === "error" ? "alert" : "status"}

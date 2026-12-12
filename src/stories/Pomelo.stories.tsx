@@ -15,14 +15,18 @@ const meta = {
     title: "Pomelo/Application",
     parameters: { layout: "fullscreen" },
 } satisfies Meta
+
 export default meta
+
 type Story = StoryObj<typeof meta>
+
 const largeLibrary = Array.from({ length: 500 }, (_, index) => ({
     ...sampleTracks[index % sampleTracks.length],
     id: 1000 + index,
     title: `Library track ${index + 1}`,
     trackNum: (index % 20) + 1,
 }))
+
 export const FullApplication: Story = {
     render: () => (
         <div className="h-screen w-screen">
@@ -30,7 +34,9 @@ export const FullApplication: Story = {
         </div>
     ),
 }
+
 export const ToolbarOnly: Story = { render: () => <Toolbar /> }
+
 export const SearchLibrary: Story = {
     render: () => {
         const [value, setValue] = useState("Disney")
@@ -44,6 +50,7 @@ export const SearchLibrary: Story = {
         )
     },
 }
+
 export const AddMusic: Story = {
     render: () => (
         <AddMusicModal
@@ -55,6 +62,7 @@ export const AddMusic: Story = {
         />
     ),
 }
+
 export const DeleteTrack: Story = {
     render: () => (
         <DeleteTrackDialog
@@ -66,6 +74,7 @@ export const DeleteTrack: Story = {
         />
     ),
 }
+
 export const SidebarOnly: Story = {
     parameters: { layout: "centered" },
     render: () => (
@@ -81,6 +90,7 @@ export const SidebarOnly: Story = {
         </div>
     ),
 }
+
 export const TrackList: Story = {
     render: () => (
         <div className="h-[650px] w-[900px]">
@@ -95,6 +105,7 @@ export const TrackList: Story = {
         </div>
     ),
 }
+
 export const LargeTrackList: Story = {
     render: () => (
         <div className="h-[650px] w-[900px]">
@@ -109,6 +120,7 @@ export const LargeTrackList: Story = {
         </div>
     ),
 }
+
 export const Inspector: Story = {
     parameters: { layout: "centered" },
     render: () => (
@@ -125,6 +137,7 @@ export const Inspector: Story = {
         </div>
     ),
 }
+
 export const Transport: Story = {
     render: () => (
         <TransportBar

@@ -4,6 +4,7 @@ import { cn } from "../../lib/utils"
 export const TooltipProvider = TooltipPrimitive.Provider
 export const Tooltip = TooltipPrimitive.Root
 export const TooltipTrigger = TooltipPrimitive.Trigger
+
 export const TooltipContent = React.forwardRef<
     React.ElementRef<typeof TooltipPrimitive.Content>,
     React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Content>
@@ -20,4 +21,5 @@ export const TooltipContent = React.forwardRef<
         />
     </TooltipPrimitive.Portal>
 ))
+
 TooltipContent.displayName = "TooltipContent"

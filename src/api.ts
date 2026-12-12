@@ -4,6 +4,7 @@ import { sampleTracks } from "./sampleData"
 import type { Track, TrackUpdate } from "./types"
 
 const isTauri = () => "__TAURI_INTERNALS__" in window
+
 let browserTracks = structuredClone(sampleTracks)
 
 export async function listTracks(): Promise<Track[]> {
@@ -17,6 +18,7 @@ export async function getTrackCover(trackId: number): Promise<string | null> {
             browserTracks.find((track) => track.id === trackId)?.coverDataUrl ??
             null
         )
+
     return invoke<string | null>("get_track_cover", { trackId })
 }
 
@@ -28,14 +30,18 @@ export async function rescanLibrary(): Promise<Track[]> {
 export async function saveTrack(update: TrackUpdate): Promise<Track> {
     if (!isTauri()) {
         const index = browserTracks.findIndex((track) => track.id === update.id)
+
         if (index < 0) throw new Error("Track not found")
+
         browserTracks[index] = {
             ...browserTracks[index],
             ...update,
             updatedAt: Math.floor(Date.now() / 1000),
         }
+
         return structuredClone(browserTracks[index])
     }
+
     return invoke<Track>("save_track_tags", { update })
 }
 
@@ -44,6 +50,7 @@ export async function deleteTrack(trackId: number): Promise<Track[]> {
         browserTracks = browserTracks.filter((track) => track.id !== trackId)
         return structuredClone(browserTracks)
     }
+
     return invoke<Track[]>("delete_track", { trackId })
 }
 
@@ -56,6 +63,7 @@ export async function chooseAlbumCover(
     trackId: number,
 ): Promise<Track[] | null> {
     if (!isTauri()) return null
+
     const selected = await open({
         multiple: false,
         directory: false,
@@ -66,7 +74,9 @@ export async function chooseAlbumCover(
             },
         ],
     })
+
     if (!selected || Array.isArray(selected)) return null
+
     return invoke<Track[]>("replace_album_cover", {
         trackId,
         imagePath: selected,
@@ -75,6 +85,7 @@ export async function chooseAlbumCover(
 
 export async function importLocalMusic(): Promise<Track[]> {
     if (!isTauri()) return structuredClone(browserTracks)
+
     const selected = await open({
         multiple: true,
         directory: false,
@@ -85,16 +96,21 @@ export async function importLocalMusic(): Promise<Track[]> {
             },
         ],
     })
+
     if (!selected) return []
+
     const paths = Array.isArray(selected) ? selected : [selected]
+
     return invoke<Track[]>("import_local_files", { paths })
 }
 
 export async function ingestUrl(url: string): Promise<Track[]> {
     if (!url.trim()) throw new Error("Paste a URL first.")
+
     if (!isTauri()) {
         await new Promise((resolve) => setTimeout(resolve, 900))
         return structuredClone(browserTracks)
     }
+
     return invoke<Track[]>("ingest_url", { url })
 }

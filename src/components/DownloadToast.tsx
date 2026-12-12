@@ -22,21 +22,28 @@ export function DownloadToast({
     )
     const activeKey = activeJobs.map((job) => job.id).join(":")
     const [visible, setVisible] = useState(Boolean(activeKey))
+
     useEffect(() => {
         if (!activeKey) {
             setVisible(false)
             return
         }
+
         setVisible(true)
+
         const timer = window.setTimeout(() => setVisible(false), 5000)
+
         return () => window.clearTimeout(timer)
     }, [activeKey])
+
     if (!activeJobs.length || !visible) return null
+
     const current = activeJobs[activeJobs.length - 1]
     const detail =
         activeJobs.length === 1
             ? `${current.status === "preparing" ? "Preparing" : "Downloading"} from ${sourceHost(current.source)}`
             : `${activeJobs.length} downloads in progress`
+
     return (
         <button
             type="button"

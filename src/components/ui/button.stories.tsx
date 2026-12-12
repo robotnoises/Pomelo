@@ -8,8 +8,11 @@ const meta = {
     tags: ["autodocs"],
     args: { children: "Button" },
 } satisfies Meta<typeof Button>
+
 export default meta
+
 type Story = StoryObj<typeof meta>
+
 export const Default: Story = {}
 export const Primary: Story = {
     args: {
@@ -22,6 +25,7 @@ export const Primary: Story = {
         ),
     },
 }
+
 export const Secondary: Story = {
     args: {
         children: (
@@ -32,5 +36,6 @@ export const Secondary: Story = {
         ),
     },
 }
+
 export const Ghost: Story = { args: { variant: "ghost" } }
 export const Disabled: Story = { args: { disabled: true } }

@@ -26,6 +26,7 @@ type Props = {
     onDelete: (trackId: number) => void
     onReveal: (path: string) => void
 }
+
 const time = (seconds: number) =>
     `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`
 
@@ -42,11 +43,13 @@ export function TrackInspector({
     const [editing, setEditing] = useState(false)
     const [deleteOpen, setDeleteOpen] = useState(false)
     const [draft, setDraft] = useState<Track | null>(track)
+
     useEffect(() => {
         setDraft(track)
         setEditing(false)
         setDeleteOpen(false)
     }, [track])
+
     if (!track || !draft)
         return (
             <aside className="mac-inspector flex w-[clamp(280px,22vw,320px)] shrink-0 flex-col items-center justify-center border-l border-slate-800 p-6 text-center">
@@ -62,9 +65,11 @@ export function TrackInspector({
                 </p>
             </aside>
         )
+
     const update = (key: keyof Track, value: unknown) =>
         setDraft({ ...draft, [key]: value })
     const preview = `~/Music/Pomelo/${safe(draft.albumArtist)}/${safe(draft.album)}/${draft.trackNum ? `${String(draft.trackNum).padStart(2, "0")} - ` : ""}${safe(draft.title)}.${track.format.split(" ")[0].toLowerCase()}`
+
     return (
         <aside className="mac-inspector flex w-[clamp(280px,22vw,320px)] shrink-0 flex-col overflow-hidden border-l border-slate-800">
             <div className="min-h-0 flex-1 overflow-y-auto">
@@ -255,6 +260,7 @@ export function TrackInspector({
         </aside>
     )
 }
+
 function Meta({
     label,
     value,
@@ -279,6 +285,7 @@ function Meta({
         </div>
     )
 }
+
 function Field({
     label,
     value,
@@ -302,6 +309,7 @@ function Field({
         </div>
     )
 }
+
 function safe(value: string) {
     return value.replace(/[\\/:*?"<>|]/g, "-").trim() || "Unknown"
 }

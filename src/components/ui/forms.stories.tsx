@@ -9,8 +9,11 @@ const meta = {
     title: "UI/Form Controls",
     parameters: { layout: "centered" },
 } satisfies Meta
+
 export default meta
+
 type Story = StoryObj<typeof meta>
+
 export const Controls: Story = {
     render: () => {
         const [checked, setChecked] = useState(true)

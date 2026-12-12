@@ -52,9 +52,12 @@ export function DownloadsPane({ jobs, onRetry, onDismiss }: Props) {
     const activeCount = jobs.filter(
         (job) => job.status === "preparing" || job.status === "downloading",
     ).length
+
     useEffect(() => {
         if (!activeCount) return
+
         const timer = window.setInterval(() => setNow(Date.now()), 1000)
+
         return () => window.clearInterval(timer)
     }, [activeCount])
 

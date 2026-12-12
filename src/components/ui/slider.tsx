@@ -19,4 +19,5 @@ export const Slider = React.forwardRef<
         <SliderPrimitive.Thumb className="block h-3.5 w-3.5 rounded-full border border-slate-300 bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50" />
     </SliderPrimitive.Root>
 ))
+
 Slider.displayName = "Slider"

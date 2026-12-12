@@ -2,6 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window"
 
 export function Toolbar() {
     const isTauri = "__TAURI_INTERNALS__" in window
+
     const handleMouseDown = (event: React.MouseEvent<HTMLElement>) => {
         if (!isTauri || event.button !== 0) return
         void getCurrentWindow().startDragging()

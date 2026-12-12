@@ -27,6 +27,7 @@ type Props = {
     onRevealLibrary?: () => void
     onAdd?: () => void
 }
+
 const active = (
     filter: LibraryFilter,
     type: LibraryFilter["type"],
@@ -63,12 +64,14 @@ export function Sidebar({
     const [expandedArtists, setExpandedArtists] = useState<Set<string>>(() =>
         readExpandedArtists(),
     )
+
     useEffect(() => {
         localStorage.setItem(
             "pomelo.expandedAlbumArtists",
             JSON.stringify([...expandedArtists]),
         )
     }, [expandedArtists])
+
     const unsortedCount = tracks.filter(
         (track) => !track.artist.trim() || !track.albumArtist.trim(),
     ).length
@@ -76,6 +79,7 @@ export function Sidebar({
         (track) => Date.now() / 1000 - track.updatedAt < 86400 * 7,
     ).length
     const isMac = navigator.platform.toLowerCase().includes("mac")
+
     return (
         <aside className="mac-sidebar flex w-[280px] shrink-0 flex-col border-r border-slate-800">
             <div className="flex h-12 shrink-0 items-center border-b border-slate-800 px-4">
@@ -240,6 +244,7 @@ function SectionLabel({
         </h3>
     )
 }
+
 function SideButton({
     label,
     count,
@@ -294,6 +299,7 @@ function ArtistAlbums({
     const artistSelected = filter.type === "artist" && filter.value === artist
     const containsSelectedAlbum =
         filter.type === "album" && filter.albumArtist === artist
+
     return (
         <Collapsible open={open} onOpenChange={onOpenChange}>
             <div
@@ -338,6 +344,7 @@ function ArtistAlbums({
                         filter.type === "album" &&
                         filter.albumArtist === artist &&
                         filter.album === album
+
                     return (
                         <button
                             key={album}
@@ -368,6 +375,7 @@ function readExpandedArtists(): Set<string> {
             localStorage.getItem("pomelo.expandedAlbumArtists") ??
             localStorage.getItem("jukejamz.expandedAlbumArtists") ??
             "[]"
+
         return new Set(JSON.parse(stored) as string[])
     } catch {
         return new Set()

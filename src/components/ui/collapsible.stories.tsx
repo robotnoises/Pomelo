@@ -13,8 +13,11 @@ const meta = {
     title: "UI/Collapsible",
     parameters: { layout: "centered" },
 } satisfies Meta
+
 export default meta
+
 type Story = StoryObj<typeof meta>
+
 export const AlbumArtist: Story = {
     render: () => {
         const [open, setOpen] = useState(true)

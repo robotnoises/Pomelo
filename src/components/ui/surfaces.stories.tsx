@@ -4,8 +4,11 @@ import { Card, CardContent } from "./card"
 import { Separator } from "./separator"
 
 const meta = { title: "UI/Surfaces" } satisfies Meta
+
 export default meta
+
 type Story = StoryObj<typeof meta>
+
 export const CardsAndBadges: Story = {
     render: () => (
         <Card className="w-80">

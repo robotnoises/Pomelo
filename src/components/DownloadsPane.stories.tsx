@@ -41,8 +41,11 @@ const meta = {
     title: "Pomelo/Downloads",
     parameters: { layout: "fullscreen" },
 } satisfies Meta
+
 export default meta
+
 type Story = StoryObj<typeof meta>
+
 export const Queue: Story = {
     render: () => (
         <div className="h-screen w-screen">
@@ -54,6 +57,7 @@ export const Queue: Story = {
         </div>
     ),
 }
+
 export const ActiveToast: Story = {
     render: () => (
         <div className="flex h-screen w-screen items-end justify-end bg-slate-900 p-4">
