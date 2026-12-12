@@ -9,6 +9,7 @@ import { TrackTable } from './components/TrackTable';
 import { TransportBar } from './components/TransportBar';
 import { DownloadsPane } from './components/DownloadsPane';
 import { DownloadToast } from './components/DownloadToast';
+import { AppToast, type ToastTone } from './components/AppToast';
 import { chooseAlbumCover, deleteTrack, getTrackCover, importLocalMusic, ingestUrl, listTracks, revealInFinder, saveTrack } from './api';
 import type { DownloadJob, LibraryFilter, Track, TrackUpdate } from './types';
 
@@ -28,14 +29,15 @@ export default function App() {
   const [importing, setImporting] = useState(false);
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [toast, setToast] = useState('');
+  const [toast, setToast] = useState<{ message: string; tone: ToastTone } | null>(null);
   const [downloads, setDownloads] = useState<DownloadJob[]>([]);
   const [coverCache, setCoverCache] = useState<Record<string, string | null>>({});
   const requestedCovers = useRef(new Set<string>());
   const audioRef = useRef<HTMLAudioElement>(null);
 
   useEffect(() => { listTracks().then((items) => { setTracks(items); const initial = items.find((track) => track.id === 1) ?? items[0]; setSelectedId(initial?.id ?? null); setPlayingId(initial?.id ?? null); }); }, []);
-  useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(''), 3000); return () => clearTimeout(timer); }, [toast]);
+  useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(null), 5000); return () => clearTimeout(timer); }, [toast]);
+  const showToast = (message: string, tone: ToastTone = 'info') => setToast({ message, tone });
   useEffect(() => { if (audioRef.current) audioRef.current.volume = volume; }, [volume]);
 
   const selected = tracks.find((track) => track.id === selectedId) ?? null;
@@ -106,8 +108,8 @@ export default function App() {
 
   const handleSave = async (update: TrackUpdate) => {
     setSaving(true);
-    try { const saved = await saveTrack(update); setTracks((items) => items.map((item) => item.id === saved.id ? saved : item)); setToast('Metadata saved and file organized'); }
-    catch (error) { setToast(error instanceof Error ? error.message : 'Could not save metadata'); }
+    try { const saved = await saveTrack(update); setTracks((items) => items.map((item) => item.id === saved.id ? saved : item)); showToast('Metadata saved and file organized', 'success'); }
+    catch (error) { showToast(error instanceof Error ? error.message : 'Could not save metadata', 'error'); }
     finally { setSaving(false); }
   };
   const handleChooseCover = async (trackId: number) => {
@@ -118,9 +120,9 @@ export default function App() {
       if (items) {
         setTracks(items);
         if (target) setCoverCache((cached) => { const next = { ...cached }; delete next[coverKey(target)]; return next; });
-        setToast('Cover updated');
+        showToast('Cover updated', 'success');
       }
-    } catch (error) { setToast(error instanceof Error ? error.message : 'Could not update cover'); }
+    } catch (error) { showToast(error instanceof Error ? error.message : 'Could not update cover', 'error'); }
     finally { setSaving(false); }
   };
   const handleDelete = async (trackId: number) => {
@@ -133,47 +135,50 @@ export default function App() {
       if (target) setCoverCache((cached) => { const next = { ...cached }; delete next[coverKey(target)]; return next; });
       setSelectedId(items[Math.min(Math.max(deletedIndex, 0), items.length - 1)]?.id ?? null);
       if (playingId === trackId) { audioRef.current?.pause(); setPlaying(false); setPlayingId(null); setElapsed(0); }
-      setToast('Track deleted');
-    } catch (error) { setToast(error instanceof Error ? error.message : 'Could not delete track'); }
+      showToast('Track deleted', 'success');
+    } catch (error) { showToast(error instanceof Error ? error.message : 'Could not delete track', 'error'); }
     finally { setDeleting(false); }
   };
   const handleUrl = async (url: string) => {
-    if (!url.trim()) { setToast('Paste a URL first'); return; }
+    if (!url.trim()) { showToast('Paste a URL first', 'error'); return; }
     const id = crypto.randomUUID();
     setModalOpen(false);
     setDownloads((jobs) => [...jobs, { id, source: url, status: 'preparing', startedAt: Date.now() }]);
-    const stageTimer = window.setTimeout(() => setDownloads((jobs) => jobs.map((job) => job.id === id ? { ...job, status: 'downloading' } : job)), 1200);
+    const stageTimer = window.setTimeout(() => setDownloads((jobs) => jobs.map((job) => job.id === id && job.status === 'preparing' ? { ...job, status: 'downloading' } : job)), 1200);
     try {
       const items = await ingestUrl(url);
       setTracks(items);
-      setToast('Download complete — added to Unsorted Tracks');
+      setDownloads((jobs) => jobs.map((job) => job.id === id ? { ...job, status: 'completed', finishedAt: Date.now() } : job));
+      showToast('Download complete and added to Unsorted Tracks', 'success');
     } catch (error) {
-      setToast(error instanceof Error ? error.message : 'Download failed');
+      const message = error instanceof Error ? error.message : 'Download failed';
+      setDownloads((jobs) => jobs.map((job) => job.id === id ? { ...job, status: 'failed', finishedAt: Date.now(), error: message } : job));
+      showToast(message, 'error');
     } finally {
       window.clearTimeout(stageTimer);
-      setDownloads((jobs) => jobs.filter((job) => job.id !== id));
-      setFilter((currentFilter) => currentFilter.type === 'downloads' ? { type: 'all' } : currentFilter);
     }
   };
   const handleLocal = async () => {
     setImporting(true);
-    try { const items = await importLocalMusic(); if (items.length) setTracks(items); setModalOpen(false); setToast('Music imported'); }
-    catch (error) { setToast(error instanceof Error ? error.message : 'Import failed'); }
+    try { const items = await importLocalMusic(); if (items.length) setTracks(items); setModalOpen(false); showToast('Music imported', 'success'); }
+    catch (error) { showToast(error instanceof Error ? error.message : 'Import failed', 'error'); }
     finally { setImporting(false); }
   };
   const handleRevealLibrary = async () => {
     try { await revealInFinder(); }
-    catch (error) { setToast(error instanceof Error ? error.message : 'Could not open the music folder'); }
+    catch (error) { showToast(error instanceof Error ? error.message : 'Could not open the music folder', 'error'); }
   };
 
   const audioSrc = current && '__TAURI_INTERNALS__' in window ? convertFileSrc(current.filePath) : undefined;
   const filterLabel = filter.type === 'all' ? 'All Tracks' : filter.type === 'recent' ? 'Recent Imports' : filter.type === 'unsorted' ? 'Unsorted Tracks' : filter.type === 'downloads' ? 'Downloads' : filter.type === 'album' ? `${filter.albumArtist} / ${filter.album}` : filter.value;
   const trackListLabel = search.trim() ? `Search: “${search.trim()}”` : filterLabel;
+  const activeDownloadCount = downloads.filter((job) => job.status === 'preparing' || job.status === 'downloading').length;
   return <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
     <Toolbar/>
-    <main className="flex min-h-0 flex-1 overflow-hidden"><Sidebar tracks={tracks} filter={filter} activeDownloads={downloads.length} searching={Boolean(search.trim())} onFilter={setFilter} onOpenSearch={() => setSearchOpen(true)} onAdd={() => setModalOpen(true)} onRevealLibrary={handleRevealLibrary}/>{filter.type === 'downloads' ? <DownloadsPane jobs={downloads}/> : <TrackTable tracks={filtered} filterLabel={trackListLabel} selectedId={selectedId} playingId={playingId} isPlaying={playing} onSelect={(track) => setSelectedId(track.id)} onPlay={playTrack}/>}<TrackInspector track={selected} coverDataUrl={selectedCover} saving={saving} deleting={deleting} onSave={handleSave} onChooseCover={handleChooseCover} onDelete={handleDelete} onReveal={revealInFinder}/></main>
+    <main className="flex min-h-0 flex-1 overflow-hidden"><Sidebar tracks={tracks} filter={filter} downloadCount={downloads.length} downloadsActive={activeDownloadCount > 0} searching={Boolean(search.trim())} onFilter={setFilter} onOpenSearch={() => setSearchOpen(true)} onAdd={() => setModalOpen(true)} onRevealLibrary={handleRevealLibrary}/>{filter.type === 'downloads' ? <DownloadsPane jobs={downloads}/> : <TrackTable tracks={filtered} filterLabel={trackListLabel} selectedId={selectedId} playingId={playingId} isPlaying={playing} onSelect={(track) => setSelectedId(track.id)} onPlay={playTrack}/>}<TrackInspector track={selected} coverDataUrl={selectedCover} saving={saving} deleting={deleting} onSave={handleSave} onChooseCover={handleChooseCover} onDelete={handleDelete} onReveal={revealInFinder}/></main>
     <TransportBar track={currentWithCover} playing={playing} elapsed={elapsed} volume={volume} onToggle={togglePlay} onPrev={() => stepTrack(-1)} onNext={() => stepTrack(1)} onSeek={(value) => { setElapsed(value); if (audioRef.current) audioRef.current.currentTime = value; }} onVolume={setVolume}/>
     <audio ref={audioRef} src={audioSrc} onTimeUpdate={(event) => setElapsed(event.currentTarget.currentTime)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => stepTrack(1)}/>
-    <SearchDialog open={searchOpen} value={search} onOpenChange={setSearchOpen} onChange={setSearch}/><AddMusicModal open={modalOpen} importing={importing} onOpenChange={setModalOpen} onUrl={handleUrl} onLocal={handleLocal}/><DownloadToast jobs={downloads} onOpen={() => setFilter({ type: 'downloads' })}/>{toast && <div className="fixed bottom-24 left-1/2 z-[60] -translate-x-1/2 rounded-xl border border-slate-700 bg-slate-950/95 px-4 py-2 text-xs font-medium text-slate-100 shadow-xl">{toast}</div>}
+    <SearchDialog open={searchOpen} value={search} onOpenChange={setSearchOpen} onChange={setSearch}/><AddMusicModal open={modalOpen} importing={importing} onOpenChange={setModalOpen} onUrl={handleUrl} onLocal={handleLocal}/>
+    <div className="fixed bottom-20 left-1/2 z-[60] flex -translate-x-1/2 flex-col items-center gap-2"><DownloadToast jobs={downloads} onOpen={() => setFilter({ type: 'downloads' })}/>{toast && <AppToast message={toast.message} tone={toast.tone} onDismiss={() => setToast(null)}/>}</div>
   </div>;
 }

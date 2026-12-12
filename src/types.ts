@@ -36,6 +36,8 @@ export type IngestProgress = {
 export type DownloadJob = {
   id: string;
   source: string;
-  status: 'preparing' | 'downloading';
+  status: 'preparing' | 'downloading' | 'completed' | 'failed';
   startedAt: number;
+  finishedAt?: number;
+  error?: string;
 };

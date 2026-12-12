@@ -10,7 +10,8 @@ import { cn } from '../lib/utils';
 type Props = {
   tracks: Track[];
   filter: LibraryFilter;
-  activeDownloads?: number;
+  downloadCount?: number;
+  downloadsActive?: boolean;
   searching?: boolean;
   onFilter: (filter: LibraryFilter) => void;
   onOpenSearch?: () => void;
@@ -19,7 +20,7 @@ type Props = {
 };
 const active = (filter: LibraryFilter, type: LibraryFilter['type'], value?: string) => filter.type === type && (!value || ('value' in filter && filter.value === value));
 
-export function Sidebar({ tracks, filter, activeDownloads = 0, searching = false, onFilter, onOpenSearch, onRevealLibrary, onAdd }: Props) {
+export function Sidebar({ tracks, filter, downloadCount = 0, downloadsActive = false, searching = false, onFilter, onOpenSearch, onRevealLibrary, onAdd }: Props) {
   const artists = [...new Set(tracks.map((track) => track.albumArtist).filter(Boolean))].sort();
   const artistAlbums = artists.map((artist) => ({ artist, albums: [...new Set(tracks.filter((track) => track.albumArtist === artist).map((track) => track.album).filter(Boolean))].sort() }));
   const [expandedArtists, setExpandedArtists] = useState<Set<string>>(() => readExpandedArtists());
@@ -44,7 +45,7 @@ export function Sidebar({ tracks, filter, activeDownloads = 0, searching = false
           <SideButton label="All Tracks" count={tracks.length} selected={active(filter, 'all')} onClick={() => onFilter({ type: 'all' })}/>
           <SideButton label="Unsorted Tracks" count={unsortedCount} selected={active(filter, 'unsorted')} onClick={() => onFilter({ type: 'unsorted' })}/>
           <SideButton label="Recent Imports" count={recentCount} selected={active(filter, 'recent')} onClick={() => onFilter({ type: 'recent' })}/>
-          {activeDownloads > 0 && <SideButton label="Downloads" count={activeDownloads} live selected={active(filter, 'downloads')} onClick={() => onFilter({ type: 'downloads' })}/>} 
+          {downloadCount > 0 && <SideButton label="Downloads" count={downloadCount} live={downloadsActive} selected={active(filter, 'downloads')} onClick={() => onFilter({ type: 'downloads' })}/>}
         </nav>
         <SectionLabel className="mt-6">Album artists</SectionLabel>
         <nav className="space-y-0.5 pb-4">
