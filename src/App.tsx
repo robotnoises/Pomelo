@@ -8,11 +8,23 @@ import { TrackInspector } from "./components/TrackInspector"
 import { TrackTable } from "./components/TrackTable"
 import { TransportBar } from "./components/TransportBar"
 import { DownloadsPane } from "./components/DownloadsPane"
+import {
+    CleanupConfirmationDialog,
+    CleanupProgressDialog,
+    FinalReviewDialog,
+    SuggestionReviewDialog,
+    UnmatchedTracksDialog,
+    type BulkCleanupEdit,
+    type CleanupSuggestion,
+} from "./components/MusicCleanup"
 import { DownloadToast } from "./components/DownloadToast"
 import { AppToast, type ToastTone } from "./components/AppToast"
 import {
+    applyMusicCleanup,
+    cancelMusicCleanup,
     chooseAlbumCover,
     deleteTrack,
+    findMusicCleanupSuggestions,
     getTrackCover,
     importLocalMusic,
     ingestUrl,
@@ -24,6 +36,8 @@ import {
 import type {
     DownloadJob,
     LibraryFilter,
+    MusicCleanupHints,
+    MusicCleanupPlan,
     Track,
     TrackUpdate,
     UrlIngestRequest,
@@ -48,6 +62,23 @@ export default function App() {
     const [importing, setImporting] = useState(false)
     const [saving, setSaving] = useState(false)
     const [deleting, setDeleting] = useState(false)
+    const [cleanupStep, setCleanupStep] = useState<
+        "closed" | "confirm" | "matching" | "review" | "final"
+    >("closed")
+    const [cleanupScope, setCleanupScope] = useState<Track[]>([])
+    const [cleanupScopeLabel, setCleanupScopeLabel] = useState("")
+    const [cleanupPlan, setCleanupPlan] = useState<MusicCleanupPlan | null>(
+        null,
+    )
+    const [cleanupIndex, setCleanupIndex] = useState(0)
+    const [cleanupDecisions, setCleanupDecisions] = useState<
+        Record<string, "accepted" | "skipped">
+    >({})
+    const [bulkCleanupEdit, setBulkCleanupEdit] =
+        useState<BulkCleanupEdit | null>(null)
+    const [applyingCleanup, setApplyingCleanup] = useState(false)
+    const cleanupRequest = useRef(0)
+    const cleanupJobId = useRef<string | null>(null)
     const [toast, setToast] = useState<{
         message: string
         tone: ToastTone
@@ -520,6 +551,212 @@ export default function App() {
         }
     }
 
+    const closeCleanup = () => {
+        cleanupRequest.current += 1
+        if (cleanupJobId.current) {
+            void cancelMusicCleanup(cleanupJobId.current)
+            cleanupJobId.current = null
+        }
+        setCleanupStep("closed")
+        setCleanupPlan(null)
+        setCleanupScope([])
+        setCleanupScopeLabel("")
+        setCleanupIndex(0)
+        setCleanupDecisions({})
+        setBulkCleanupEdit(null)
+        setApplyingCleanup(false)
+    }
+
+    const openCleanup = () => {
+        if (filtered.length === 0) return
+
+        setCleanupScope(structuredClone(filtered))
+        setCleanupScopeLabel(trackListLabel)
+        setCleanupPlan(null)
+        setCleanupIndex(0)
+        setCleanupDecisions({})
+        setBulkCleanupEdit(null)
+        setCleanupStep("confirm")
+    }
+
+    const findCleanupSuggestions = async (hints: MusicCleanupHints) => {
+        const requestId = cleanupRequest.current + 1
+        const jobId = crypto.randomUUID()
+        cleanupRequest.current = requestId
+        cleanupJobId.current = jobId
+        setCleanupStep("matching")
+
+        try {
+            const plan = await findMusicCleanupSuggestions(
+                cleanupScope.map((track) => track.id),
+                jobId,
+                hints,
+            )
+
+            if (cleanupJobId.current === jobId) cleanupJobId.current = null
+
+            if (cleanupRequest.current !== requestId) return
+
+            const slideCount =
+                plan.suggestions.length + (plan.unmatched.length > 0 ? 1 : 0)
+
+            if (slideCount === 0) {
+                closeCleanup()
+                showToast("No metadata suggestions found", "info")
+                return
+            }
+
+            setCleanupPlan(plan)
+            setCleanupIndex(0)
+            setCleanupStep("review")
+
+            if (plan.warnings.length > 0) {
+                showToast(plan.warnings[0], "info")
+            }
+        } catch (error) {
+            if (cleanupRequest.current !== requestId) return
+
+            if (cleanupJobId.current === jobId) cleanupJobId.current = null
+            closeCleanup()
+            showToast(
+                error instanceof Error
+                    ? error.message
+                    : "Could not find metadata suggestions",
+                "error",
+            )
+        }
+    }
+
+    const applyCleanup = async () => {
+        if (!cleanupPlan) return
+
+        const accepted = cleanupPlan.suggestions.filter(
+            (suggestion) =>
+                cleanupDecisions[suggestion.releaseId] === "accepted",
+        )
+        const changes = accepted.flatMap((suggestion) =>
+            suggestion.tracks.map((track) => ({
+                trackId: track.trackId,
+                expectedUpdatedAt: track.expectedUpdatedAt,
+                ...track.suggested,
+            })),
+        )
+
+        if (bulkCleanupEdit) {
+            for (const trackId of bulkCleanupEdit.trackIds) {
+                const track = cleanupScope.find((item) => item.id === trackId)
+
+                if (!track) continue
+
+                changes.push({
+                    trackId,
+                    expectedUpdatedAt: track.updatedAt,
+                    title: track.title,
+                    artist: track.artist,
+                    albumArtist: bulkCleanupEdit.albumArtist,
+                    album: bulkCleanupEdit.album,
+                    trackNum: track.trackNum,
+                })
+            }
+        }
+
+        const artworkByAlbum = new Map<
+            string,
+            { trackId: number; artworkUrl: string }
+        >()
+
+        for (const suggestion of accepted) {
+            const trackId = suggestion.tracks[0]?.trackId
+
+            if (suggestion.artworkUrl && trackId) {
+                const key = `${suggestion.albumArtist}\u0000${suggestion.album}`
+                if (!artworkByAlbum.has(key)) {
+                    artworkByAlbum.set(key, {
+                        trackId,
+                        artworkUrl: suggestion.artworkUrl,
+                    })
+                }
+            }
+        }
+
+        const artwork = [...artworkByAlbum.values()]
+
+        setApplyingCleanup(true)
+
+        try {
+            const items = await applyMusicCleanup({ changes, artwork })
+
+            setTracks(items)
+            setCoverCache({})
+            requestedCovers.current.clear()
+            closeCleanup()
+            showToast(
+                `Updated ${changes.length} ${changes.length === 1 ? "track" : "tracks"}`,
+                "success",
+            )
+        } catch (error) {
+            setApplyingCleanup(false)
+            showToast(
+                error instanceof Error
+                    ? error.message
+                    : "Could not apply metadata changes",
+                "error",
+            )
+        }
+    }
+
+    const cleanupSlideCount = cleanupPlan
+        ? cleanupPlan.suggestions.length +
+          (cleanupPlan.unmatched.length > 0 ? 1 : 0)
+        : 0
+    const activeCleanupSuggestion =
+        cleanupPlan && cleanupIndex < cleanupPlan.suggestions.length
+            ? cleanupPlan.suggestions[cleanupIndex]
+            : null
+    const cleanupSuggestion: CleanupSuggestion | null = activeCleanupSuggestion
+        ? {
+              album: activeCleanupSuggestion.album,
+              albumArtist: activeCleanupSuggestion.albumArtist,
+              release: activeCleanupSuggestion.release,
+              sourceUrl: activeCleanupSuggestion.sourceUrl,
+              artworkUrl: activeCleanupSuggestion.artworkUrl,
+              libraryMatchCount: activeCleanupSuggestion.libraryMatchCount,
+              confidence:
+                  activeCleanupSuggestion.confidence === "strong"
+                      ? "Strong match"
+                      : "Likely match",
+              tracks: activeCleanupSuggestion.tracks.map((track) => ({
+                  id: track.trackId,
+                  beforeTitle: track.before.title,
+                  title: track.suggested.title,
+                  artist: track.suggested.artist,
+                  trackNumber: track.suggested.trackNum,
+              })),
+          }
+        : null
+    const acceptedCleanupSuggestions = cleanupPlan
+        ? cleanupPlan.suggestions.filter(
+              (suggestion) =>
+                  cleanupDecisions[suggestion.releaseId] === "accepted",
+          )
+        : []
+    const acceptedCleanupTrackIds = new Set([
+        ...acceptedCleanupSuggestions.flatMap((suggestion) =>
+            suggestion.tracks.map((track) => track.trackId),
+        ),
+        ...(bulkCleanupEdit?.trackIds ?? []),
+    ])
+    const acceptedCleanupArtworkCount = new Set(
+        acceptedCleanupSuggestions
+            .filter((suggestion) => Boolean(suggestion.artworkUrl))
+            .map(
+                (suggestion) =>
+                    `${suggestion.albumArtist}\u0000${suggestion.album}`,
+            ),
+    ).size
+    const acceptedCleanupGroupCount =
+        acceptedCleanupSuggestions.length + (bulkCleanupEdit ? 1 : 0)
+
     const audioSrc =
         current && "__TAURI_INTERNALS__" in window
             ? convertFileSrc(current.filePath)
@@ -588,6 +825,7 @@ export default function App() {
                         isPlaying={playing}
                         onSelect={(track) => setSelectedId(track.id)}
                         onPlay={playTrack}
+                        onCleanup={openCleanup}
                     />
                 )}
                 <TrackInspector
@@ -637,6 +875,96 @@ export default function App() {
                 onOpenChange={setModalOpen}
                 onUrl={handleUrl}
                 onLocal={handleLocal}
+            />
+            <CleanupConfirmationDialog
+                open={cleanupStep === "confirm"}
+                scopeLabel={cleanupScopeLabel}
+                trackCount={cleanupScope.length}
+                onOpenChange={(open) => {
+                    if (!open) closeCleanup()
+                }}
+                onConfirm={(hints) => void findCleanupSuggestions(hints)}
+            />
+            <CleanupProgressDialog
+                open={cleanupStep === "matching"}
+                scopeLabel={cleanupScopeLabel}
+                currentTrack="Searching MusicBrainz…"
+                onOpenChange={(open) => {
+                    if (!open) closeCleanup()
+                }}
+                onCancel={closeCleanup}
+            />
+            {cleanupSuggestion && activeCleanupSuggestion && (
+                <SuggestionReviewDialog
+                    open={cleanupStep === "review"}
+                    suggestion={cleanupSuggestion}
+                    position={cleanupIndex + 1}
+                    total={cleanupSlideCount}
+                    decision={
+                        cleanupDecisions[activeCleanupSuggestion.releaseId]
+                    }
+                    onOpenChange={(open) => {
+                        if (!open) closeCleanup()
+                    }}
+                    onPrevious={() =>
+                        setCleanupIndex((index) => Math.max(0, index - 1))
+                    }
+                    onNext={() =>
+                        setCleanupIndex((index) =>
+                            Math.min(cleanupSlideCount - 1, index + 1),
+                        )
+                    }
+                    onAccept={() =>
+                        setCleanupDecisions((decisions) => ({
+                            ...decisions,
+                            [activeCleanupSuggestion.releaseId]: "accepted",
+                        }))
+                    }
+                    onSkip={() =>
+                        setCleanupDecisions((decisions) => ({
+                            ...decisions,
+                            [activeCleanupSuggestion.releaseId]: "skipped",
+                        }))
+                    }
+                    onReview={() => setCleanupStep("final")}
+                />
+            )}
+            {cleanupPlan &&
+                cleanupPlan.unmatched.length > 0 &&
+                cleanupIndex === cleanupPlan.suggestions.length && (
+                    <UnmatchedTracksDialog
+                        open={cleanupStep === "review"}
+                        tracks={cleanupPlan.unmatched.map((track) => ({
+                            id: track.trackId,
+                            title: track.title,
+                            artist: track.artist,
+                            duration: `${Math.floor(track.durationSecs / 60)}:${String(track.durationSecs % 60).padStart(2, "0")}`,
+                        }))}
+                        position={cleanupIndex + 1}
+                        total={cleanupSlideCount}
+                        value={bulkCleanupEdit ?? undefined}
+                        onOpenChange={(open) => {
+                            if (!open) closeCleanup()
+                        }}
+                        onPrevious={() =>
+                            setCleanupIndex((index) => Math.max(0, index - 1))
+                        }
+                        onAccept={setBulkCleanupEdit}
+                        onSkip={() => setBulkCleanupEdit(null)}
+                        onReview={() => setCleanupStep("final")}
+                    />
+                )}
+            <FinalReviewDialog
+                open={cleanupStep === "final"}
+                changeGroups={acceptedCleanupGroupCount}
+                trackCount={acceptedCleanupTrackIds.size}
+                artworkCount={acceptedCleanupArtworkCount}
+                applying={applyingCleanup}
+                onOpenChange={(open) => {
+                    if (!open && !applyingCleanup) closeCleanup()
+                }}
+                onBack={() => setCleanupStep("review")}
+                onApply={() => void applyCleanup()}
             />
             <div className="fixed bottom-20 left-1/2 z-[60] flex -translate-x-1/2 flex-col items-center gap-2">
                 <DownloadToast

@@ -1,12 +1,19 @@
 use crate::{
-    db::Track,
+    db::{self, Track, TrackUpdate},
+    library,
     musicbrainz::{ArtistCredit, MusicBrainzClient, Recording, Release},
 };
 use regex::Regex;
-use serde::Serialize;
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
-    sync::OnceLock,
+    io::Write,
+    path::PathBuf,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        OnceLock,
+    },
 };
 use strsim::jaro_winkler;
 
@@ -84,6 +91,32 @@ pub enum MatchConfidence {
     Likely,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplyCleanupRequest {
+    pub changes: Vec<CleanupTrackChange>,
+    pub artwork: Vec<CleanupArtworkChange>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanupTrackChange {
+    pub track_id: i64,
+    pub expected_updated_at: i64,
+    pub title: String,
+    pub artist: String,
+    pub album_artist: String,
+    pub album: String,
+    pub track_num: Option<u32>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CleanupArtworkChange {
+    pub track_id: i64,
+    pub artwork_url: String,
+}
+
 #[derive(Clone)]
 struct Candidate {
     recording_id: String,
@@ -136,18 +169,52 @@ struct SuggestionGroup {
     tracks: Vec<TrackSuggestion>,
 }
 
+#[derive(Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MatchingHints {
+    #[serde(default)]
+    pub artist: String,
+    #[serde(default)]
+    pub release_url: String,
+}
+
 pub fn find_suggestions(
     client: &MusicBrainzClient,
     targets: Vec<Track>,
     library: &[Track],
-) -> CleanupPlan {
+    cancelled: &AtomicBool,
+    hints: MatchingHints,
+) -> Result<CleanupPlan, String> {
     let index = LibraryIndex::new(library);
+    if !hints.release_url.trim().is_empty() {
+        let release = client.release(&hints.release_url)?;
+        let mut plan = match_release(release, &targets, &index, &hints.artist);
+        if cancelled.load(Ordering::Relaxed) {
+            return Err("Matching cancelled".into());
+        }
+        if let Some(group) = plan.suggestions.first_mut() {
+            match client.cover_art_url(&group.release_id) {
+                Ok(url) => group.artwork_url = url,
+                Err(error) => plan.warnings.push(error),
+            }
+        }
+        return Ok(plan);
+    }
     let mut candidate_sets = Vec::new();
     let mut unmatched = Vec::new();
     let mut warnings = Vec::new();
 
     for track in targets {
-        let identities = source_identities(&track, &index);
+        if cancelled.load(Ordering::Relaxed) {
+            return Err("Matching cancelled".into());
+        }
+
+        let mut identities = source_identities(&track, &index);
+        if !hints.artist.trim().is_empty() {
+            for identity in &mut identities {
+                identity.artist = hints.artist.trim().to_string();
+            }
+        }
         let query = recording_query(&identities);
 
         if query.is_empty() {
@@ -238,6 +305,10 @@ pub fn find_suggestions(
     let suggestions = grouped
         .into_iter()
         .map(|(release_id, mut group)| {
+            if cancelled.load(Ordering::Relaxed) {
+                return Err("Matching cancelled".to_string());
+            }
+
             group
                 .tracks
                 .sort_by_key(|track| track.suggested.track_num.unwrap_or(u32::MAX));
@@ -253,7 +324,7 @@ pub fn find_suggestions(
                 }
             };
 
-            AlbumSuggestion {
+            Ok(AlbumSuggestion {
                 release_group_id: group.release_group_id,
                 album: group.album,
                 album_artist: group.album_artist,
@@ -268,15 +339,251 @@ pub fn find_suggestions(
                 },
                 release_id,
                 tracks: group.tracks,
-            }
+            })
         })
-        .collect();
+        .collect::<Result<Vec<_>, String>>()?;
 
-    CleanupPlan {
+    Ok(CleanupPlan {
         suggestions,
         unmatched,
         warnings,
+    })
+}
+
+fn match_release(
+    mut release: crate::musicbrainz::ReleaseDetail,
+    targets: &[Track],
+    index: &LibraryIndex,
+    artist_hint: &str,
+) -> CleanupPlan {
+    release.media.sort_by_key(|medium| medium.position);
+    let mut listing = Vec::new();
+    for medium in &mut release.media {
+        medium.tracks.sort_by_key(|track| track.position);
+        listing.extend(medium.tracks.iter());
     }
+    let (album, album_artist, library_match_count) = preferred_album(
+        &release.title,
+        &artist_credit(&release.artist_credit),
+        index,
+    );
+    let mut proposals = Vec::new();
+    for (local_index, track) in targets.iter().enumerate() {
+        let identities = source_identities(track, index);
+        let mut scores = Vec::new();
+        for (position, entry) in listing.iter().enumerate() {
+            let credits = if entry.artist_credit.is_empty() {
+                &entry.recording.artist_credit
+            } else {
+                &entry.artist_credit
+            };
+            let artist = artist_credit(credits);
+            if !artist_hint.trim().is_empty() && similarity(artist_hint, &artist) < 0.9 {
+                continue;
+            }
+            if is_reliable_artist(&track.artist) && similarity(&track.artist, &artist) < 0.85 {
+                continue;
+            }
+            let title_score = identities
+                .iter()
+                .map(|identity| similarity(&identity.title, &entry.title))
+                .fold(0.0, f64::max);
+            let source = normalize(&track.title);
+            let destination = normalize(&entry.title);
+            if ["acoustic", "live", "remix", "instrumental"]
+                .iter()
+                .any(|version| {
+                    source.split_whitespace().any(|word| word == *version)
+                        != destination.split_whitespace().any(|word| word == *version)
+                })
+            {
+                continue;
+            }
+            let duration = entry.length.or(entry.recording.length);
+            if track.duration_secs > 0
+                && duration.is_some_and(|ms| track.duration_secs.abs_diff(ms / 1000) > 40)
+            {
+                continue;
+            }
+            if title_score < 0.9 {
+                continue;
+            }
+            scores.push((
+                position,
+                title_score * 0.85 + duration_similarity(track.duration_secs, duration) * 0.15,
+            ));
+        }
+        scores.sort_by(|a, b| b.1.total_cmp(&a.1));
+        if let Some(&(position, score)) = scores.first() {
+            if scores.get(1).is_none_or(|second| score - second.1 >= 0.04) {
+                proposals.push((local_index, position, score));
+            }
+        }
+    }
+    // A release slot cannot identify two local files. Resolve strongest evidence first.
+    proposals.sort_by(|a, b| b.2.total_cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
+    let mut used_positions = HashSet::new();
+    let mut matched_ids = HashSet::new();
+    let mut tracks = Vec::new();
+    for (local_index, position, score) in proposals {
+        if !used_positions.insert(position) {
+            continue;
+        }
+        let track = &targets[local_index];
+        let entry = listing[position];
+        matched_ids.insert(track.id);
+        let credits = if entry.artist_credit.is_empty() {
+            &entry.recording.artist_credit
+        } else {
+            &entry.artist_credit
+        };
+        tracks.push(TrackSuggestion {
+            track_id: track.id,
+            expected_updated_at: track.updated_at,
+            recording_id: entry.recording.id.clone(),
+            before: metadata_from_track(track),
+            suggested: SuggestedMetadata {
+                title: entry.title.clone(),
+                artist: preferred_artist(&artist_credit(credits), index),
+                album: album.clone(),
+                album_artist: album_artist.clone(),
+                track_num: Some(position as u32 + 1),
+            },
+            score: rounded_score(score),
+            alternatives: vec![],
+        });
+    }
+    tracks.sort_by_key(|track| track.suggested.track_num);
+    let unmatched = targets
+        .iter()
+        .filter(|track| !matched_ids.contains(&track.id))
+        .map(|track| unmatched_track(track, "No unique, reliable match on the selected release"))
+        .collect();
+    let mut suggestions = Vec::new();
+    if !tracks.is_empty() {
+        let strong = tracks.iter().all(|track| track.score >= 0.95);
+        suggestions.push(AlbumSuggestion {
+            source_url: format!("https://musicbrainz.org/release/{}", release.id),
+            release_id: release.id,
+            release_group_id: release.release_group.id,
+            album,
+            album_artist,
+            release: format!(
+                "{} · {} of {} selected tracks matched · {} release tracks · sequential numbering",
+                release_label(release.date.as_deref(), release.country.as_deref()),
+                tracks.len(),
+                targets.len(),
+                listing.len()
+            ),
+            artwork_url: None,
+            library_match_count,
+            confidence: if strong {
+                MatchConfidence::Strong
+            } else {
+                MatchConfidence::Likely
+            },
+            tracks,
+        });
+    }
+    CleanupPlan {
+        suggestions,
+        unmatched,
+        warnings: vec![],
+    }
+}
+
+pub fn apply_changes(
+    conn: &Connection,
+    client: &MusicBrainzClient,
+    request: ApplyCleanupRequest,
+) -> Result<Vec<Track>, String> {
+    let library_tracks = db::list(conn)?;
+    let by_id = library_tracks
+        .iter()
+        .cloned()
+        .map(|track| (track.id, track))
+        .collect::<HashMap<_, _>>();
+    let mut updates = Vec::new();
+    let mut destinations = HashSet::<PathBuf>::new();
+    let mut changed_ids = HashSet::new();
+
+    for change in request.changes {
+        if !changed_ids.insert(change.track_id) {
+            return Err(format!("Track {} appears more than once", change.track_id));
+        }
+
+        let current = by_id
+            .get(&change.track_id)
+            .ok_or_else(|| format!("Track {} was not found", change.track_id))?;
+
+        if current.updated_at != change.expected_updated_at {
+            return Err(format!(
+                "“{}” changed after these suggestions were created",
+                current.title
+            ));
+        }
+
+        let update = TrackUpdate {
+            id: change.track_id,
+            title: change.title,
+            artist: change.artist,
+            album_artist: change.album_artist,
+            album: change.album,
+            track_num: change.track_num,
+            tags: current.tags.clone(),
+        };
+        let destination = library::planned_path(current, &update)?;
+        let current_path = PathBuf::from(&current.file_path);
+
+        if !destinations.insert(destination.clone()) {
+            return Err(format!(
+                "More than one track would be written to {}",
+                destination.display()
+            ));
+        }
+
+        if destination != current_path && destination.exists() {
+            return Err(format!(
+                "A file already exists at {}",
+                destination.display()
+            ));
+        }
+
+        updates.push(update);
+    }
+
+    let mut artwork_files = Vec::new();
+
+    for artwork in request.artwork {
+        if !changed_ids.contains(&artwork.track_id) {
+            return Err("Artwork must belong to an accepted track".into());
+        }
+
+        let bytes = client.download_cover_art(&artwork.artwork_url)?;
+        let mut temporary = tempfile::NamedTempFile::new()
+            .map_err(|error| format!("Could not prepare cover artwork: {error}"))?;
+        temporary
+            .write_all(&bytes)
+            .map_err(|error| format!("Could not save cover artwork: {error}"))?;
+        temporary
+            .flush()
+            .map_err(|error| format!("Could not save cover artwork: {error}"))?;
+        artwork_files.push((artwork.track_id, temporary));
+    }
+
+    for update in updates {
+        library::update_and_organize(conn, update)?;
+    }
+
+    for (track_id, temporary) in artwork_files {
+        library::replace_album_cover(
+            conn,
+            track_id,
+            temporary.path().to_string_lossy().into_owned(),
+        )?;
+    }
+
+    db::list(conn)
 }
 
 fn candidates_for_track(
@@ -791,6 +1098,69 @@ fn rounded_score(score: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn explicit_release_matches_distinct_tracks_across_vinyl_sides() {
+        let release = serde_json::from_value(serde_json::json!({
+            "id": "release", "title": "Anthology", "artist-credit": [{"name": "Foo Fighters"}],
+            "release-group": {"id": "group"},
+            "media": [
+                {"position": 1, "tracks": [
+                    {"position": 1, "title": "Everlong", "length": 250000,
+                     "recording": {"id": "one", "title": "Everlong", "artist-credit": [{"name": "Foo Fighters"}]}},
+                    {"position": 2, "title": "My Hero", "length": 260000,
+                     "recording": {"id": "two", "title": "My Hero", "artist-credit": [{"name": "Foo Fighters"}]}}
+                ]},
+                {"position": 2, "tracks": [
+                    {"position": 1, "title": "Everlong (acoustic)", "length": 250000,
+                     "recording": {"id": "three", "title": "Everlong (acoustic)", "artist-credit": [{"name": "Foo Fighters"}]}}
+                ]}
+            ]
+        })).unwrap();
+        let make_track = |id, title: &str| Track {
+            id,
+            title: title.into(),
+            file_path: String::new(),
+            artist: String::new(),
+            album_artist: String::new(),
+            album: "Unsorted Tracks".into(),
+            track_num: None,
+            duration_secs: 250,
+            format: "MP3".into(),
+            tags: vec![],
+            updated_at: 0,
+            cover_data_url: None,
+        };
+        let targets = vec![
+            make_track(1, "Everlong"),
+            make_track(2, "Everlong (acoustic)"),
+            make_track(3, "Unrelated song"),
+            make_track(4, "Everlong"),
+        ];
+        let plan = match_release(release, &targets, &LibraryIndex::default(), "Foo Fighters");
+        assert_eq!(plan.suggestions.len(), 1);
+        assert_eq!(plan.suggestions[0].tracks.len(), 2);
+        assert_eq!(plan.suggestions[0].tracks[1].suggested.track_num, Some(3));
+        assert_eq!(plan.unmatched.len(), 2);
+    }
+
+    #[test]
+    fn validates_release_links() {
+        use crate::musicbrainz::release_id;
+        assert_eq!(
+            release_id("https://musicbrainz.org/release/1bd1f882-3c91-409d-aa67-0e8927782300")
+                .unwrap(),
+            "1bd1f882-3c91-409d-aa67-0e8927782300"
+        );
+        assert!(
+            release_id("https://example.com/release/1bd1f882-3c91-409d-aa67-0e8927782300").is_err()
+        );
+        assert!(release_id(
+            "https://musicbrainz.org/release-group/1bd1f882-3c91-409d-aa67-0e8927782300"
+        )
+        .is_err());
+        assert!(release_id("Foo Fighters").is_err());
+    }
 
     #[test]
     fn removes_download_noise_from_titles() {

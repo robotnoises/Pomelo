@@ -70,6 +70,17 @@ pub fn inspect(path: &Path) -> Result<Track, String> {
     Ok(Track { id: 0, file_path: path.to_string_lossy().into_owned(), title, artist, album_artist, album, track_num, duration_secs, format: extension.to_uppercase(), tags: vec![], updated_at, cover_data_url: None })
 }
 
+pub fn planned_path(track: &Track, update: &TrackUpdate) -> Result<PathBuf, String> {
+    let mut planned = track.clone();
+    planned.title = update.title.clone();
+    planned.artist = update.artist.clone();
+    planned.album_artist = update.album_artist.clone();
+    planned.album = update.album.clone();
+    planned.track_num = update.track_num;
+    let extension = Path::new(&track.file_path).extension().and_then(|value| value.to_str()).unwrap_or("mp3");
+    if has_required_credits(&planned.artist, &planned.album_artist) { canonical_path(&planned, extension) } else { unsorted_path(&planned, extension) }
+}
+
 pub fn update_and_organize(conn: &Connection, update: TrackUpdate) -> Result<Track, String> {
     let mut track = db::by_id(conn, update.id)?;
     let old_path = PathBuf::from(&track.file_path);

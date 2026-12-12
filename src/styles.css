@@ -114,6 +114,18 @@
         height: 100%;
     }
 }
+.cleanup-progress-indeterminate {
+    animation: cleanup-progress 1.1s ease-in-out infinite;
+    transform: translateX(-110%);
+}
+@keyframes cleanup-progress {
+    0% {
+        transform: translateX(-110%);
+    }
+    100% {
+        transform: translateX(410%);
+    }
+}
 ::-webkit-scrollbar {
     width: 7px;
     height: 7px;

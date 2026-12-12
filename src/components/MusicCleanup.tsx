@@ -22,6 +22,7 @@ import {
     DialogTitle,
 } from "./ui/dialog"
 import { Input } from "./ui/input"
+import type { MusicCleanupHints } from "../types"
 
 export type CleanupTrack = {
     id: number
@@ -36,7 +37,7 @@ export type CleanupSuggestion = {
     albumArtist: string
     release: string
     sourceUrl?: string
-    artworkUrl?: string
+    artworkUrl?: string | null
     libraryMatchCount: number
     confidence: "Strong match" | "Likely match"
     tracks: Array<{
@@ -44,7 +45,7 @@ export type CleanupSuggestion = {
         beforeTitle: string
         title: string
         artist: string
-        trackNumber: number
+        trackNumber: number | null
     }>
 }
 
@@ -53,16 +54,23 @@ type ConfirmationProps = {
     scopeLabel: string
     trackCount: number
     onOpenChange: (open: boolean) => void
-    onConfirm: () => void
+    onConfirm: (hints: MusicCleanupHints) => void
 }
 
-export function AbracadabraButton({ onClick }: { onClick?: () => void }) {
+export function AbracadabraButton({
+    disabled,
+    onClick,
+}: {
+    disabled?: boolean
+    onClick?: () => void
+}) {
     return (
         <Button
             variant="ghost"
             size="icon"
             aria-label="Find metadata suggestions"
             title="Find metadata suggestions"
+            disabled={disabled}
             onClick={onClick}
         >
             <WandSparkles />
@@ -77,6 +85,16 @@ export function CleanupConfirmationDialog({
     onOpenChange,
     onConfirm,
 }: ConfirmationProps) {
+    const [artist, setArtist] = useState("")
+    const [releaseUrl, setReleaseUrl] = useState("")
+
+    useEffect(() => {
+        if (!open) return
+
+        setArtist("")
+        setReleaseUrl("")
+    }, [open])
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-lg">
@@ -107,11 +125,54 @@ export function CleanupConfirmationDialog({
                     <p className="text-[13px] leading-5 text-slate-400">
                         Review each suggestion before applying any changes
                     </p>
+                    <details className="text-[13px] text-slate-400">
+                        <summary className="cursor-pointer rounded focus-visible:outline-blue-500">
+                            Refine matching
+                        </summary>
+                        <div className="mt-4 space-y-4">
+                            <label className="block space-y-2">
+                                <span>Artist (optional)</span>
+                                <Input
+                                    value={artist}
+                                    onChange={(event) =>
+                                        setArtist(event.target.value)
+                                    }
+                                    placeholder="Foo Fighters"
+                                />
+                            </label>
+                            <label className="block space-y-2">
+                                <span>
+                                    MusicBrainz release URL or ID (optional)
+                                </span>
+                                <Input
+                                    value={releaseUrl}
+                                    onChange={(event) =>
+                                        setReleaseUrl(event.target.value)
+                                    }
+                                    placeholder="https://musicbrainz.org/release/…"
+                                />
+                            </label>
+                            <p className="text-xs leading-5">
+                                With a release, only matching tracks are
+                                suggested. Track numbers follow its full
+                                sequence, including across discs and vinyl
+                                sides.
+                            </p>
+                        </div>
+                    </details>
                     <div className="flex justify-end gap-2">
                         <Button onClick={() => onOpenChange(false)}>
                             Cancel
                         </Button>
-                        <Button variant="primary" onClick={onConfirm}>
+                        <Button
+                            variant="primary"
+                            onClick={() =>
+                                onConfirm({
+                                    artist: artist.trim(),
+                                    releaseUrl: releaseUrl.trim(),
+                                })
+                            }
+                        >
                             <WandSparkles />
                             Find suggestions
                         </Button>
@@ -125,8 +186,6 @@ export function CleanupConfirmationDialog({
 type ProgressProps = {
     open: boolean
     scopeLabel: string
-    completed: number
-    total: number
     currentTrack?: string
     onOpenChange: (open: boolean) => void
     onCancel: () => void
@@ -135,20 +194,15 @@ type ProgressProps = {
 export function CleanupProgressDialog({
     open,
     scopeLabel,
-    completed,
-    total,
     currentTrack,
     onOpenChange,
     onCancel,
 }: ProgressProps) {
-    const percent = total === 0 ? 0 : Math.round((completed / total) * 100)
-
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-lg" showClose={false}>
                 <DialogHeader className="px-6 py-5">
-                    <DialogTitle className="flex items-center gap-2 text-base">
-                        <LoaderCircle className="h-5 w-5 animate-spin text-blue-400" />
+                    <DialogTitle className="text-base">
                         Finding suggestions
                     </DialogTitle>
                     <DialogDescription>
@@ -157,19 +211,15 @@ export function CleanupProgressDialog({
                 </DialogHeader>
                 <div className="space-y-5 p-6">
                     <div>
-                        <div className="mb-2 flex justify-between text-xs">
-                            <span className="truncate pr-4 text-slate-400">
-                                {currentTrack || "Preparing tracks…"}
-                            </span>
-                            <span className="font-mono text-slate-500">
-                                {completed}/{total}
-                            </span>
+                        <div className="mb-2 truncate text-xs text-slate-400">
+                            {currentTrack || "Searching MusicBrainz…"}
                         </div>
-                        <div className="h-1.5 overflow-hidden rounded-full bg-slate-800">
-                            <div
-                                className="h-full rounded-full bg-blue-500 transition-[width]"
-                                style={{ width: `${percent}%` }}
-                            />
+                        <div
+                            className="h-1.5 overflow-hidden rounded-full bg-slate-800"
+                            role="progressbar"
+                            aria-label="Finding metadata suggestions"
+                        >
+                            <div className="cleanup-progress-indeterminate h-full w-1/3 rounded-full bg-blue-500" />
                         </div>
                     </div>
                     <div className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
@@ -252,10 +302,12 @@ export function SuggestionReviewDialog({
                                     <Music2 className="h-3.5 w-3.5" />
                                     {suggestion.tracks.length} tracks
                                 </span>
-                                <span className="flex items-center gap-1.5">
-                                    <Image className="h-3.5 w-3.5" />
-                                    Replace artwork
-                                </span>
+                                {suggestion.artworkUrl && (
+                                    <span className="flex items-center gap-1.5">
+                                        <Image className="h-3.5 w-3.5" />
+                                        Replace artwork
+                                    </span>
+                                )}
                                 {suggestion.sourceUrl && (
                                     <a
                                         href={suggestion.sourceUrl}
@@ -283,10 +335,11 @@ export function SuggestionReviewDialog({
                                     className="grid grid-cols-[42px_minmax(0,1fr)_minmax(0,1fr)] items-center border-b border-slate-800/70 px-3 py-3 text-[13px] last:border-0"
                                 >
                                     <span className="font-mono text-slate-500">
-                                        {String(track.trackNumber).padStart(
-                                            2,
-                                            "0",
-                                        )}
+                                        {track.trackNumber === null
+                                            ? "—"
+                                            : String(
+                                                  track.trackNumber,
+                                              ).padStart(2, "0")}
                                     </span>
                                     <span className="truncate pr-5 text-slate-500 line-through decoration-slate-700">
                                         {track.beforeTitle}
@@ -317,14 +370,21 @@ export function SuggestionReviewDialog({
     )
 }
 
+export type BulkCleanupEdit = {
+    trackIds: number[]
+    album: string
+    albumArtist: string
+}
+
 type UnmatchedProps = {
     open: boolean
     tracks: CleanupTrack[]
     position: number
     total: number
+    value?: BulkCleanupEdit
     onOpenChange: (open: boolean) => void
     onPrevious: () => void
-    onStage: (values: { album: string; albumArtist: string }) => void
+    onAccept: (values: BulkCleanupEdit) => void
     onSkip: () => void
     onReview: () => void
 }
@@ -334,21 +394,24 @@ export function UnmatchedTracksDialog({
     tracks,
     position,
     total,
+    value,
     onOpenChange,
     onPrevious,
-    onStage,
+    onAccept,
     onSkip,
     onReview,
 }: UnmatchedProps) {
-    const [selected, setSelected] = useState(() =>
-        tracks.map((track) => track.id),
+    const [selected, setSelected] = useState(
+        () => value?.trackIds ?? tracks.map((track) => track.id),
     )
-    const [album, setAlbum] = useState("")
-    const [albumArtist, setAlbumArtist] = useState("")
+    const [album, setAlbum] = useState(value?.album ?? "")
+    const [albumArtist, setAlbumArtist] = useState(value?.albumArtist ?? "")
 
     useEffect(() => {
-        setSelected(tracks.map((track) => track.id))
-    }, [tracks])
+        setSelected(value?.trackIds ?? tracks.map((track) => track.id))
+        setAlbum(value?.album ?? "")
+        setAlbumArtist(value?.albumArtist ?? "")
+    }, [tracks, value])
 
     const toggleTrack = (id: number) => {
         setSelected((ids) =>
@@ -361,7 +424,11 @@ export function UnmatchedTracksDialog({
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-3xl" showClose={false}>
-                <ReviewHeader position={position} total={total} approved={0} />
+                <ReviewHeader
+                    position={position}
+                    total={total}
+                    approved={value ? 1 : 0}
+                />
                 <div className="p-6">
                     <div className="flex items-start gap-4">
                         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-amber-500/25 bg-amber-500/10 text-amber-300">
@@ -446,10 +513,17 @@ export function UnmatchedTracksDialog({
                                     !album.trim() ||
                                     !albumArtist.trim()
                                 }
-                                onClick={() => onStage({ album, albumArtist })}
+                                onClick={() =>
+                                    onAccept({
+                                        trackIds: selected,
+                                        album,
+                                        albumArtist,
+                                    })
+                                }
                             >
                                 <Check />
-                                Accept for {selected.length} tracks
+                                {value ? "Accepted" : "Accept"} for{" "}
+                                {selected.length} tracks
                             </Button>
                         </div>
                     </div>
@@ -480,6 +554,7 @@ type FinalReviewProps = {
     artworkCount: number
     onOpenChange: (open: boolean) => void
     onBack: () => void
+    applying?: boolean
     onApply: () => void
 }
 
@@ -490,6 +565,7 @@ export function FinalReviewDialog({
     artworkCount,
     onOpenChange,
     onBack,
+    applying = false,
     onApply,
 }: FinalReviewProps) {
     return (
@@ -526,12 +602,19 @@ export function FinalReviewDialog({
                         accepted tracks. File conflicts are checked first
                     </p>
                     <div className="flex justify-between">
-                        <Button onClick={onBack}>
+                        <Button onClick={onBack} disabled={applying}>
                             <ArrowLeft />
                             Back to suggestions
                         </Button>
-                        <Button variant="primary" onClick={onApply}>
-                            Apply changes
+                        <Button
+                            variant="primary"
+                            disabled={applying || trackCount === 0}
+                            onClick={onApply}
+                        >
+                            {applying && (
+                                <LoaderCircle className="animate-spin" />
+                            )}
+                            {applying ? "Applying…" : "Apply changes"}
                         </Button>
                     </div>
                 </div>
@@ -623,7 +706,7 @@ function ArtworkPreview({
     artworkUrl,
 }: {
     album: string
-    artworkUrl?: string
+    artworkUrl?: string | null
 }) {
     return (
         <div className="cover-bezel relative flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-700 bg-slate-800">

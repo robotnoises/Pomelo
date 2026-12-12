@@ -2,6 +2,8 @@ import { invoke } from "@tauri-apps/api/core"
 import { open } from "@tauri-apps/plugin-dialog"
 import { sampleTracks } from "./sampleData"
 import type {
+    ApplyMusicCleanupRequest,
+    MusicCleanupHints,
     MusicCleanupPlan,
     Track,
     TrackUpdate,
@@ -117,6 +119,8 @@ export async function importLocalMusic(): Promise<Track[]> {
 
 export async function findMusicCleanupSuggestions(
     trackIds: number[],
+    jobId: string,
+    hints?: MusicCleanupHints,
 ): Promise<MusicCleanupPlan> {
     if (!isTauri()) {
         const selected = new Set(trackIds)
@@ -138,7 +142,42 @@ export async function findMusicCleanupSuggestions(
 
     return invoke<MusicCleanupPlan>("find_music_cleanup_suggestions", {
         trackIds,
+        jobId,
+        hints: hints ?? null,
     })
+}
+
+export async function cancelMusicCleanup(jobId: string): Promise<void> {
+    if (!isTauri()) return
+    await invoke("cancel_music_cleanup", { jobId })
+}
+
+export async function applyMusicCleanup(
+    request: ApplyMusicCleanupRequest,
+): Promise<Track[]> {
+    if (!isTauri()) {
+        for (const change of request.changes) {
+            const index = browserTracks.findIndex(
+                (track) => track.id === change.trackId,
+            )
+
+            if (index < 0) throw new Error("Track not found")
+
+            browserTracks[index] = {
+                ...browserTracks[index],
+                title: change.title,
+                artist: change.artist,
+                albumArtist: change.albumArtist,
+                album: change.album,
+                trackNum: change.trackNum,
+                updatedAt: Math.floor(Date.now() / 1000),
+            }
+        }
+
+        return structuredClone(browserTracks)
+    }
+
+    return invoke<Track[]>("apply_music_cleanup", { request })
 }
 
 export async function inspectUrl(url: string): Promise<UrlInspection> {

@@ -10,6 +10,7 @@ import {
     TableRow,
 } from "./ui/table"
 import { cn } from "../lib/utils"
+import { AbracadabraButton } from "./MusicCleanup"
 
 type Props = {
     tracks: Track[]
@@ -19,6 +20,7 @@ type Props = {
     filterLabel?: string
     onSelect: (track: Track) => void
     onPlay: (track: Track) => void
+    onCleanup?: () => void
 }
 
 const time = (seconds: number) =>
@@ -45,6 +47,7 @@ export function TrackTable({
     filterLabel = "All Tracks",
     onSelect,
     onPlay,
+    onCleanup,
 }: Props) {
     const scrollRef = useRef<HTMLDivElement>(null)
     const tableRef = useRef<HTMLTableElement>(null)
@@ -156,7 +159,7 @@ export function TrackTable({
 
     return (
         <section className="mac-content relative flex min-w-0 flex-1 flex-col overflow-hidden">
-            <div className="flex h-12 shrink-0 items-center border-b border-slate-800 px-4">
+            <div className="flex h-12 shrink-0 items-center justify-between border-b border-slate-800 px-4">
                 <div className="flex items-baseline gap-2">
                     <strong className="text-[13px] font-medium text-slate-100">
                         {filterLabel}
@@ -166,6 +169,12 @@ export function TrackTable({
                         {tracks.length === 1 ? "track" : "tracks"}
                     </span>
                 </div>
+                {onCleanup && (
+                    <AbracadabraButton
+                        disabled={tracks.length === 0}
+                        onClick={onCleanup}
+                    />
+                )}
             </div>
             <div
                 ref={scrollRef}

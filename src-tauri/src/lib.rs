@@ -7,12 +7,13 @@ mod musicbrainz;
 mod runtime;
 
 use rusqlite::Connection;
-use std::{fs, path::{Path, PathBuf}, sync::{Arc, Mutex}};
+use std::{fs, path::{Path, PathBuf}, sync::{atomic::AtomicBool, Arc, Mutex}};
 use tauri::Manager;
 
 pub struct AppState {
     db: Arc<Mutex<Connection>>,
     musicbrainz: Arc<musicbrainz::MusicBrainzClient>,
+    cleanup_job: Arc<Mutex<Option<(String, Arc<AtomicBool>)>>>,
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -29,10 +30,11 @@ pub fn run() {
             app.manage(AppState {
                 db: Arc::new(Mutex::new(connection)),
                 musicbrainz: Arc::new(musicbrainz),
+                cleanup_job: Arc::new(Mutex::new(None)),
             });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![commands::list_tracks, commands::get_track_cover, commands::rescan_library, commands::save_track_tags, commands::delete_track, commands::import_local_files, commands::replace_album_cover, commands::find_music_cleanup_suggestions, commands::inspect_url, commands::ingest_url, commands::reveal_ingest_log, commands::reveal_in_finder])
+        .invoke_handler(tauri::generate_handler![commands::list_tracks, commands::get_track_cover, commands::rescan_library, commands::save_track_tags, commands::delete_track, commands::import_local_files, commands::replace_album_cover, commands::find_music_cleanup_suggestions, commands::cancel_music_cleanup, commands::apply_music_cleanup, commands::inspect_url, commands::ingest_url, commands::reveal_ingest_log, commands::reveal_in_finder])
         .run(tauri::generate_context!())
         .expect("error while running Pomelo");
 }

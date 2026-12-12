@@ -1,5 +1,5 @@
 use crate::{cleanup, db::{Track, TrackUpdate}, ingest, library, AppState};
-use std::{path::PathBuf, process::Command};
+use std::{path::PathBuf, process::Command, sync::{atomic::{AtomicBool, Ordering}, Arc}};
 use tauri::State;
 
 #[tauri::command]
@@ -41,36 +41,84 @@ pub fn replace_album_cover(state: State<AppState>, track_id: i64, image_path: St
 pub async fn find_music_cleanup_suggestions(
     state: State<'_, AppState>,
     track_ids: Vec<i64>,
+    job_id: String,
+    hints: Option<cleanup::MatchingHints>,
 ) -> Result<cleanup::CleanupPlan, String> {
+    let database = Arc::clone(&state.db);
+    let musicbrainz = Arc::clone(&state.musicbrainz);
+    let cleanup_job = Arc::clone(&state.cleanup_job);
+    let cancelled = Arc::new(AtomicBool::new(false));
+
+    {
+        let mut active = cleanup_job.lock().map_err(|_| "Cleanup job lock failed")?;
+        if let Some((_, previous)) = active.replace((job_id.clone(), Arc::clone(&cancelled))) {
+            previous.store(true, Ordering::Relaxed);
+        }
+    }
+
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = (|| {
+            let (targets, library) = {
+                let db = database.lock().map_err(|_| "Database lock failed")?;
+                let library = crate::db::list(&db)?;
+                let by_id = library
+                    .iter()
+                    .cloned()
+                    .map(|track| (track.id, track))
+                    .collect::<std::collections::HashMap<_, _>>();
+                let targets = track_ids
+                    .into_iter()
+                    .map(|track_id| {
+                        by_id
+                            .get(&track_id)
+                            .cloned()
+                            .ok_or_else(|| format!("Track {track_id} was not found"))
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+
+                (targets, library)
+            };
+
+            cleanup::find_suggestions(&musicbrainz, targets, &library, &cancelled, hints.unwrap_or_default())
+        })();
+
+        let mut active = cleanup_job.lock().map_err(|_| "Cleanup job lock failed")?;
+        if active.as_ref().is_some_and(|(active_id, _)| active_id == &job_id) {
+            *active = None;
+        }
+        result
+    })
+    .await
+    .map_err(|error| format!("MusicBrainz matching task failed: {error}"))?
+}
+
+#[tauri::command]
+pub fn cancel_music_cleanup(state: State<AppState>, job_id: String) -> Result<(), String> {
+    let active = state.cleanup_job.lock().map_err(|_| "Cleanup job lock failed")?;
+
+    if let Some((active_id, cancelled)) = active.as_ref() {
+        if active_id == &job_id {
+            cancelled.store(true, Ordering::Relaxed);
+        }
+    }
+
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn apply_music_cleanup(
+    state: State<'_, AppState>,
+    request: cleanup::ApplyCleanupRequest,
+) -> Result<Vec<Track>, String> {
     let database = std::sync::Arc::clone(&state.db);
     let musicbrainz = std::sync::Arc::clone(&state.musicbrainz);
 
     tauri::async_runtime::spawn_blocking(move || {
-        let (targets, library) = {
-            let db = database.lock().map_err(|_| "Database lock failed")?;
-            let library = crate::db::list(&db)?;
-            let by_id = library
-                .iter()
-                .cloned()
-                .map(|track| (track.id, track))
-                .collect::<std::collections::HashMap<_, _>>();
-            let targets = track_ids
-                .into_iter()
-                .map(|track_id| {
-                    by_id
-                        .get(&track_id)
-                        .cloned()
-                        .ok_or_else(|| format!("Track {track_id} was not found"))
-                })
-                .collect::<Result<Vec<_>, _>>()?;
-
-            (targets, library)
-        };
-
-        Ok(cleanup::find_suggestions(&musicbrainz, targets, &library))
+        let db = database.lock().map_err(|_| "Database lock failed")?;
+        cleanup::apply_changes(&db, &musicbrainz, request)
     })
     .await
-    .map_err(|error| format!("MusicBrainz matching task failed: {error}"))?
+    .map_err(|error| format!("Cleanup task failed: {error}"))?
 }
 
 #[tauri::command]

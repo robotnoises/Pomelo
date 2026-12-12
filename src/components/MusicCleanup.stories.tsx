@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
 import { useState } from "react"
+import { expect, userEvent, within } from "storybook/test"
 import {
     AbracadabraButton,
     CleanupConfirmationDialog,
@@ -177,15 +178,33 @@ export const Confirmation: Story = {
     },
 }
 
+export const ReleaseMatchingHints: Story = {
+    ...Confirmation,
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement.ownerDocument.body)
+
+        await userEvent.click(canvas.getByText("Refine matching"))
+        await userEvent.type(
+            canvas.getByLabelText("Artist (optional)"),
+            "Foo Fighters",
+        )
+        await userEvent.type(
+            canvas.getByLabelText("MusicBrainz release URL or ID (optional)"),
+            "https://musicbrainz.org/release/1bd1f882-3c91-409d-aa67-0e8927782300",
+        )
+        await expect(
+            canvas.getByRole("button", { name: "Find suggestions" }),
+        ).toBeEnabled()
+    },
+}
+
 export const MatchingProgress: Story = {
     render: () => (
         <div className="h-screen bg-[#0b0b0c]">
             <CleanupProgressDialog
                 open
                 scopeLabel="Not Organized"
-                completed={8}
-                total={20}
-                currentTrack="Matching “Weird Fishes Arpeggi”…"
+                currentTrack="Matching “Weird Fishes/Arpeggi”…"
                 onOpenChange={() => {}}
                 onCancel={() => {}}
             />
@@ -246,7 +265,7 @@ export const UnmatchedBulkEdit: Story = {
                 total={3}
                 onOpenChange={() => {}}
                 onPrevious={() => {}}
-                onStage={() => {}}
+                onAccept={() => {}}
                 onSkip={() => {}}
                 onReview={() => {}}
             />

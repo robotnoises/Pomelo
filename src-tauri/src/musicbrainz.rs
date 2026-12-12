@@ -43,6 +43,13 @@ impl MusicBrainzClient {
         })
     }
 
+    pub fn release(&self, input: &str) -> Result<ReleaseDetail, String> {
+        let id = release_id(input)?;
+        self.get_json(&format!(
+            "{API_ROOT}/release/{id}?inc=recordings+artist-credits+release-groups&fmt=json"
+        ))
+    }
+
     pub fn search_recordings(&self, query: &str) -> Result<Vec<Recording>, String> {
         let url = reqwest::Url::parse_with_params(
             &format!("{API_ROOT}/recording/"),
@@ -69,17 +76,58 @@ impl MusicBrainzClient {
             .or_else(|| response.images.first());
 
         Ok(image.map(|image| {
-            image
-                .thumbnails
-                .as_ref()
-                .and_then(|thumbnails| {
-                    thumbnails
-                        .five_hundred
-                        .clone()
-                        .or_else(|| thumbnails.large.clone())
-                })
-                .unwrap_or_else(|| image.image.clone())
+            secure_url(
+                &image
+                    .thumbnails
+                    .as_ref()
+                    .and_then(|thumbnails| {
+                        thumbnails
+                            .five_hundred
+                            .clone()
+                            .or_else(|| thumbnails.large.clone())
+                    })
+                    .unwrap_or_else(|| image.image.clone()),
+            )
         }))
+    }
+
+    pub fn download_cover_art(&self, url: &str) -> Result<Vec<u8>, String> {
+        let parsed = reqwest::Url::parse(url).map_err(|_| "Invalid cover artwork URL")?;
+
+        if parsed.host_str() != Some("coverartarchive.org") {
+            return Err("Refusing to download artwork from an unknown host".into());
+        }
+
+        self.wait_for_rate_limit()?;
+        let response = self
+            .http
+            .get(parsed)
+            .send()
+            .map_err(|error| format!("Could not download cover artwork: {error}"))?;
+
+        if !response.status().is_success() {
+            return Err(format!(
+                "Cover Art Archive returned HTTP {}",
+                response.status()
+            ));
+        }
+
+        if response
+            .content_length()
+            .is_some_and(|length| length > 12_000_000)
+        {
+            return Err("Cover artwork is too large".into());
+        }
+
+        let bytes = response
+            .bytes()
+            .map_err(|error| format!("Could not read cover artwork: {error}"))?;
+
+        if bytes.len() > 12_000_000 {
+            return Err("Cover artwork is too large".into());
+        }
+
+        Ok(bytes.to_vec())
     }
 
     fn get_json<T: DeserializeOwned>(&self, url: &str) -> Result<T, String> {
@@ -248,4 +296,68 @@ struct CoverArtThumbnails {
     #[serde(rename = "500")]
     five_hundred: Option<String>,
     large: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReleaseDetail {
+    pub id: String,
+    pub title: String,
+    pub date: Option<String>,
+    pub country: Option<String>,
+    #[serde(rename = "artist-credit")]
+    pub artist_credit: Vec<ArtistCredit>,
+    #[serde(rename = "release-group")]
+    pub release_group: ReleaseGroup,
+    pub media: Vec<ReleaseMedium>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct ReleaseMedium {
+    pub position: u32,
+    pub tracks: Vec<DetailTrack>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct DetailTrack {
+    pub position: u32,
+    pub title: String,
+    pub length: Option<u64>,
+    pub recording: Recording,
+    #[serde(default, rename = "artist-credit")]
+    pub artist_credit: Vec<ArtistCredit>,
+}
+
+pub fn release_id(input: &str) -> Result<String, String> {
+    let input = input.trim();
+    let id = if input.contains("://") {
+        let url = reqwest::Url::parse(input).map_err(|_| "Invalid MusicBrainz release URL")?;
+        if url.host_str() != Some("musicbrainz.org") || !["https", "http"].contains(&url.scheme()) {
+            return Err("Use a musicbrainz.org release URL".into());
+        }
+        let segments: Vec<_> = url.path().trim_matches('/').split('/').collect();
+        if segments.len() != 2 || segments[0] != "release" {
+            return Err("Use a release URL, not an artist or release-group URL".into());
+        }
+        segments[1].to_string()
+    } else {
+        input.to_string()
+    };
+    if id.len() != 36
+        || !id.chars().enumerate().all(|(i, c)| {
+            if [8, 13, 18, 23].contains(&i) {
+                c == '-'
+            } else {
+                c.is_ascii_hexdigit()
+            }
+        })
+    {
+        return Err("Enter a MusicBrainz release URL or release ID".into());
+    }
+    Ok(id.to_lowercase())
+}
+
+fn secure_url(url: &str) -> String {
+    url.strip_prefix("http://")
+        .map(|value| format!("https://{value}"))
+        .unwrap_or_else(|| url.to_string())
 }

@@ -94,10 +94,30 @@ export type MusicCleanupUnmatchedTrack = {
     reason: string
 }
 
+export type MusicCleanupHints = {
+    artist: string
+    releaseUrl: string
+}
+
 export type MusicCleanupPlan = {
     suggestions: MusicCleanupAlbumSuggestion[]
     unmatched: MusicCleanupUnmatchedTrack[]
     warnings: string[]
+}
+
+export type MusicCleanupTrackChange = SuggestedMetadata & {
+    trackId: number
+    expectedUpdatedAt: number
+}
+
+export type MusicCleanupArtworkChange = {
+    trackId: number
+    artworkUrl: string
+}
+
+export type ApplyMusicCleanupRequest = {
+    changes: MusicCleanupTrackChange[]
+    artwork: MusicCleanupArtworkChange[]
 }
 
 export type DownloadJob = {
