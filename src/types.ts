@@ -40,4 +40,7 @@ export type DownloadJob = {
   startedAt: number;
   finishedAt?: number;
   error?: string;
+  title?: string;
+  artist?: string;
+  album?: string;
 };
