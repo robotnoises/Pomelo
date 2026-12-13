@@ -1,6 +1,5 @@
 import { Download, FolderOpen, ListMusic, LoaderCircle } from "lucide-react"
 import { useEffect, useState } from "react"
-import { inspectUrl } from "../api"
 import type { UrlIngestRequest, UrlInspection } from "../types"
 import { Button } from "./ui/button"
 import {
@@ -16,6 +15,7 @@ type Props = {
     open: boolean
     importing: boolean
     onOpenChange: (open: boolean) => void
+    onInspectUrl: (url: string) => Promise<UrlInspection>
     onUrl: (request: UrlIngestRequest) => void
     onLocal: () => void
 }
@@ -24,6 +24,7 @@ export function AddMusicModal({
     open,
     importing,
     onOpenChange,
+    onInspectUrl,
     onUrl,
     onLocal,
 }: Props) {
@@ -65,7 +66,7 @@ export function AddMusicModal({
         setInspectionError(null)
 
         try {
-            const result = await inspectUrl(source)
+            const result = await onInspectUrl(source)
 
             if (result.kind === "playlist") {
                 setInspection(result)

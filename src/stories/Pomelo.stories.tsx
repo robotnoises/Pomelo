@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { expect, userEvent, within } from "storybook/test"
 import App from "../App"
+import { InMemoryPomeloApi } from "../api"
 import { AddMusicModal } from "../components/AddMusicModal"
 import { DeleteTrackDialog } from "../components/DeleteTrackDialog"
 import { SearchDialog } from "../components/SearchDialog"
@@ -21,6 +22,14 @@ export default meta
 
 type Story = StoryObj<typeof meta>
 
+function FullApplicationStory() {
+    const api = useMemo(() => new InMemoryPomeloApi(), [])
+
+    return <App api={api} />
+}
+
+const addMusicApi = new InMemoryPomeloApi()
+
 const largeLibrary = Array.from({ length: 500 }, (_, index) => ({
     ...sampleTracks[index % sampleTracks.length],
     id: 1000 + index,
@@ -31,7 +40,7 @@ const largeLibrary = Array.from({ length: 500 }, (_, index) => ({
 export const FullApplication: Story = {
     render: () => (
         <div className="h-screen w-screen">
-            <App />
+            <FullApplicationStory />
         </div>
     ),
 }
@@ -58,6 +67,7 @@ export const AddMusic: Story = {
             open
             importing={false}
             onOpenChange={() => {}}
+            onInspectUrl={(url) => addMusicApi.inspectUrl(url)}
             onUrl={() => {}}
             onLocal={() => {}}
         />
@@ -70,6 +80,7 @@ export const AddMusicPlaylist: Story = {
             open
             importing={false}
             onOpenChange={() => {}}
+            onInspectUrl={(url) => addMusicApi.inspectUrl(url)}
             onUrl={() => {}}
             onLocal={() => {}}
         />

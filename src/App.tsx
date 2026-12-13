@@ -19,20 +19,7 @@ import {
 } from "./components/MusicCleanup"
 import { DownloadToast } from "./components/DownloadToast"
 import { AppToast, type ToastTone } from "./components/AppToast"
-import {
-    applyMusicCleanup,
-    cancelMusicCleanup,
-    chooseAlbumCover,
-    deleteTrack,
-    findMusicCleanupSuggestions,
-    getTrackCover,
-    importLocalMusic,
-    ingestUrl,
-    listTracks,
-    revealInFinder,
-    revealIngestLog,
-    saveTrack,
-} from "./api"
+import type { PomeloApi } from "./api"
 import type {
     DownloadJob,
     LibraryFilter,
@@ -48,7 +35,11 @@ const coverKey = (track: Track) =>
         ? `album:${track.albumArtist}\u0000${track.album}`
         : `track:${track.id}`
 
-export default function App() {
+type Props = {
+    api: PomeloApi
+}
+
+export default function App({ api }: Props) {
     const [tracks, setTracks] = useState<Track[]>([])
     const [selectedId, setSelectedId] = useState<number | null>(null)
     const [playingId, setPlayingId] = useState<number | null>(null)
@@ -93,7 +84,7 @@ export default function App() {
     const audioRef = useRef<HTMLAudioElement>(null)
 
     useEffect(() => {
-        listTracks().then((items) => {
+        api.listTracks().then((items) => {
             setTracks(items)
 
             const initial = items.find((track) => track.id === 1) ?? items[0]
@@ -101,7 +92,7 @@ export default function App() {
             setSelectedId(initial?.id ?? null)
             setPlayingId(initial?.id ?? null)
         })
-    }, [])
+    }, [api])
 
     useEffect(() => {
         if (!toast) return
@@ -154,7 +145,8 @@ export default function App() {
 
             requestedCovers.current.add(key)
 
-            void getTrackCover(track.id)
+            void api
+                .getTrackCover(track.id)
                 .then((cover) =>
                     setCoverCache((cached) => {
                         const next = { ...cached, [key]: cover }
@@ -170,7 +162,7 @@ export default function App() {
                 )
                 .finally(() => requestedCovers.current.delete(key))
         }
-    }, [selected, current, coverCache])
+    }, [api, selected, current, coverCache])
 
     const filtered = useMemo(
         () =>
@@ -322,7 +314,7 @@ export default function App() {
         setSaving(true)
 
         try {
-            const saved = await saveTrack(update)
+            const saved = await api.saveTrack(update)
 
             setTracks((items) =>
                 items.map((item) => (item.id === saved.id ? saved : item)),
@@ -345,7 +337,7 @@ export default function App() {
 
         try {
             const target = tracks.find((track) => track.id === trackId)
-            const items = await chooseAlbumCover(trackId)
+            const items = await api.chooseAlbumCover(trackId)
 
             if (items) {
                 setTracks(items)
@@ -380,7 +372,7 @@ export default function App() {
                 (track) => track.id === trackId,
             )
             const target = tracks[deletedIndex]
-            const items = await deleteTrack(trackId)
+            const items = await api.deleteTrack(trackId)
 
             setTracks(items)
             if (target)
@@ -452,7 +444,7 @@ export default function App() {
         )
 
         try {
-            const items = await ingestUrl(request)
+            const items = await api.ingestUrl(request)
             const importedTracks = items
                 .filter((track) => !knownTrackIds.has(track.id))
                 .sort((a, b) => b.id - a.id)
@@ -522,7 +514,7 @@ export default function App() {
         setImporting(true)
 
         try {
-            const items = await importLocalMusic()
+            const items = await api.importLocalMusic()
 
             if (items.length) setTracks(items)
 
@@ -540,7 +532,7 @@ export default function App() {
 
     const handleRevealLibrary = async () => {
         try {
-            await revealInFinder()
+            await api.revealInFinder()
         } catch (error) {
             showToast(
                 error instanceof Error
@@ -554,7 +546,7 @@ export default function App() {
     const closeCleanup = () => {
         cleanupRequest.current += 1
         if (cleanupJobId.current) {
-            void cancelMusicCleanup(cleanupJobId.current)
+            void api.cancelMusicCleanup(cleanupJobId.current)
             cleanupJobId.current = null
         }
         setCleanupStep("closed")
@@ -587,7 +579,7 @@ export default function App() {
         setCleanupStep("matching")
 
         try {
-            const plan = await findMusicCleanupSuggestions(
+            const plan = await api.findMusicCleanupSuggestions(
                 cleanupScope.map((track) => track.id),
                 jobId,
                 hints,
@@ -684,7 +676,7 @@ export default function App() {
         setApplyingCleanup(true)
 
         try {
-            const items = await applyMusicCleanup({ changes, artwork })
+            const items = await api.applyMusicCleanup({ changes, artwork })
 
             setTracks(items)
             setCoverCache({})
@@ -798,7 +790,7 @@ export default function App() {
                 {filter.type === "downloads" ? (
                     <DownloadsPane
                         jobs={downloads}
-                        onRevealLog={() => void revealIngestLog()}
+                        onRevealLog={() => void api.revealIngestLog()}
                         onRetry={(job) => {
                             setDownloads((items) =>
                                 items.filter((item) => item.id !== job.id),
@@ -836,7 +828,7 @@ export default function App() {
                     onSave={handleSave}
                     onChooseCover={handleChooseCover}
                     onDelete={handleDelete}
-                    onReveal={revealInFinder}
+                    onReveal={(path) => api.revealInFinder(path)}
                 />
             </main>
             <TransportBar
@@ -873,6 +865,7 @@ export default function App() {
                 open={modalOpen}
                 importing={importing}
                 onOpenChange={setModalOpen}
+                onInspectUrl={(url) => api.inspectUrl(url)}
                 onUrl={handleUrl}
                 onLocal={handleLocal}
             />
