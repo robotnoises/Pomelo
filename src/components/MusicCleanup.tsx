@@ -55,10 +55,17 @@ export type CleanupSuggestion = {
     }>
 }
 
+export type CleanupHintSuggestion = {
+    albumArtist: string
+    album: string
+    supportCount: number
+}
+
 type ConfirmationProps = {
     open: boolean
     scopeLabel: string
     trackCount: number
+    initialHints?: CleanupHintSuggestion | null
     onOpenChange: (open: boolean) => void
     onConfirm: (hints: MusicCleanupHints) => void
 }
@@ -88,6 +95,7 @@ export function CleanupConfirmationDialog({
     open,
     scopeLabel,
     trackCount,
+    initialHints,
     onOpenChange,
     onConfirm,
 }: ConfirmationProps) {
@@ -99,12 +107,17 @@ export function CleanupConfirmationDialog({
     useEffect(() => {
         if (!open) return
 
-        setRefineOpen(false)
-        setAlbumArtist("")
-        setAlbum("")
+        setRefineOpen(Boolean(initialHints))
+        setAlbumArtist(initialHints?.albumArtist ?? "")
+        setAlbum(initialHints?.album ?? "")
         setReleaseUrl("")
-    }, [open])
+    }, [open, initialHints?.albumArtist, initialHints?.album])
 
+    const usingSuggestedPair = Boolean(
+        initialHints &&
+        albumArtist === initialHints.albumArtist &&
+        album === initialHints.album,
+    )
     const musicBrainzSearchUrl = `https://musicbrainz.org/search?query=${encodeURIComponent(
         [album, albumArtist].filter((value) => value.trim()).join(" "),
     )}&type=release&method=indexed`
@@ -157,6 +170,12 @@ export function CleanupConfirmationDialog({
                             </button>
                         </CollapsibleTrigger>
                         <CollapsibleContent className="mt-4 space-y-4">
+                            {usingSuggestedPair && initialHints && (
+                                <p className="text-xs text-slate-500">
+                                    Suggested from {initialHints.supportCount}{" "}
+                                    of {trackCount} selected tracks
+                                </p>
+                            )}
                             <label className="block space-y-2">
                                 <span>Album Artist (optional)</span>
                                 <Input
@@ -164,7 +183,7 @@ export function CleanupConfirmationDialog({
                                     onChange={(event) =>
                                         setAlbumArtist(event.target.value)
                                     }
-                                    placeholder="Foo Fighters"
+                                    placeholder="Album artist"
                                 />
                             </label>
                             <label className="block space-y-2">
@@ -174,7 +193,7 @@ export function CleanupConfirmationDialog({
                                     onChange={(event) =>
                                         setAlbum(event.target.value)
                                     }
-                                    placeholder="The Essential Foo Fighters"
+                                    placeholder="Album title"
                                 />
                             </label>
                             <label className="block space-y-2">

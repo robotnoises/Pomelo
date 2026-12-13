@@ -15,6 +15,7 @@ import {
     SuggestionReviewDialog,
     UnmatchedTracksDialog,
     type BulkCleanupEdit,
+    type CleanupHintSuggestion,
     type CleanupSuggestion,
 } from "./components/MusicCleanup"
 import { DownloadToast } from "./components/DownloadToast"
@@ -34,6 +35,43 @@ const coverKey = (track: Track) =>
     track.albumArtist.trim() && track.album !== "Unsorted Tracks"
         ? `album:${track.albumArtist}\u0000${track.album}`
         : `track:${track.id}`
+
+const inferCleanupHints = (tracks: Track[]): CleanupHintSuggestion | null => {
+    const pairs = new Map<string, CleanupHintSuggestion>()
+
+    for (const track of tracks) {
+        const albumArtist = track.albumArtist.trim()
+        const album = track.album.trim()
+
+        if (
+            !albumArtist ||
+            !album ||
+            album.toLowerCase() === "unsorted tracks" ||
+            album.toLowerCase() === "unknown album"
+        )
+            continue
+
+        const key = `${albumArtist.toLowerCase()}\u0000${album.toLowerCase()}`
+        const existing = pairs.get(key)
+
+        if (existing) existing.supportCount += 1
+        else pairs.set(key, { albumArtist, album, supportCount: 1 })
+    }
+
+    const ranked = [...pairs.values()].sort(
+        (left, right) => right.supportCount - left.supportCount,
+    )
+    const best = ranked[0]
+
+    if (
+        !best ||
+        best.supportCount * 2 < tracks.length ||
+        best.supportCount === ranked[1]?.supportCount
+    )
+        return null
+
+    return best
+}
 
 type Props = {
     api: PomeloApi
@@ -716,6 +754,10 @@ export default function App({ api }: Props) {
         }
     }
 
+    const cleanupHintSuggestion = useMemo(
+        () => inferCleanupHints(cleanupScope),
+        [cleanupScope],
+    )
     const cleanupSlideCount = cleanupPlan
         ? cleanupPlan.suggestions.length +
           (cleanupPlan.unmatched.length > 0 ? 1 : 0)
@@ -896,6 +938,7 @@ export default function App({ api }: Props) {
                 open={cleanupStep === "confirm"}
                 scopeLabel={cleanupScopeLabel}
                 trackCount={cleanupScope.length}
+                initialHints={cleanupHintSuggestion}
                 onOpenChange={(open) => {
                     if (!open) closeCleanup()
                 }}

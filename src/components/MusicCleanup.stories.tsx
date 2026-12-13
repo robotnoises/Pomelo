@@ -178,6 +178,42 @@ export const Confirmation: Story = {
     },
 }
 
+export const SuggestedAlbumHints: Story = {
+    render: () => {
+        const [open, setOpen] = useState(true)
+
+        return (
+            <div className="h-screen bg-[#0b0b0c]">
+                <CleanupConfirmationDialog
+                    open={open}
+                    scopeLabel="Selected from All Tracks"
+                    trackCount={21}
+                    initialHints={{
+                        albumArtist: "Foo Fighters",
+                        album: "The Essential Foo Fighters",
+                        supportCount: 16,
+                    }}
+                    onOpenChange={setOpen}
+                    onConfirm={() => {}}
+                />
+            </div>
+        )
+    },
+    play: async ({ canvasElement }) => {
+        const canvas = within(canvasElement.ownerDocument.body)
+
+        await expect(
+            canvas.getByLabelText("Album Artist (optional)"),
+        ).toHaveValue("Foo Fighters")
+        await expect(canvas.getByLabelText("Album (optional)")).toHaveValue(
+            "The Essential Foo Fighters",
+        )
+        await expect(
+            canvas.getByText("Suggested from 16 of 21 selected tracks"),
+        ).toBeInTheDocument()
+    },
+}
+
 export const ReleaseMatchingHints: Story = {
     ...Confirmation,
     play: async ({ canvasElement }) => {
