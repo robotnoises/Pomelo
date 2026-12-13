@@ -360,3 +360,19 @@ export const FinalReview: Story = {
         </div>
     ),
 }
+
+export const FinalReviewWithoutChanges: Story = {
+    render: () => (
+        <div className="h-screen bg-[#0b0b0c]">
+            <FinalReviewDialog
+                open
+                changeGroups={0}
+                trackCount={0}
+                artworkCount={0}
+                onOpenChange={() => {}}
+                onBack={() => {}}
+                onApply={() => {}}
+            />
+        </div>
+    ),
+}

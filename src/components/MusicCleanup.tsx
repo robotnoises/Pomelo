@@ -754,13 +754,20 @@ export function FinalReviewDialog({
                         </Button>
                         <Button
                             variant="primary"
-                            disabled={applying || trackCount === 0}
-                            onClick={onApply}
+                            disabled={applying}
+                            onClick={() => {
+                                if (trackCount === 0) onOpenChange(false)
+                                else onApply()
+                            }}
                         >
                             {applying && (
                                 <LoaderCircle className="animate-spin" />
                             )}
-                            {applying ? "Applying…" : "Apply changes"}
+                            {trackCount === 0
+                                ? "Done"
+                                : applying
+                                  ? "Applying…"
+                                  : "Apply changes"}
                         </Button>
                     </div>
                 </div>
