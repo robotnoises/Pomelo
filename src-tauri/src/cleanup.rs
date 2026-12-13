@@ -146,6 +146,7 @@ struct Candidate {
 
 struct CandidateSet {
     track: Track,
+    context_key: String,
     candidates: Vec<Candidate>,
 }
 
@@ -173,6 +174,15 @@ struct AlbumCandidatePlan {
     matched_track_count: usize,
     average_score: f64,
     library_match_count: usize,
+}
+
+struct ContextReleaseHypothesis {
+    context_key: String,
+    release_id: String,
+    support_count: usize,
+    average_score: f64,
+    library_match_count: usize,
+    first_index: usize,
 }
 
 struct SuggestionGroup {
@@ -257,7 +267,11 @@ pub fn find_suggestions(
         let query = recording_query(&identities, &hints);
 
         if query.is_empty() {
-            unmatched.push(unmatched_track(&track, "Not enough metadata to search"));
+            candidate_sets.push(CandidateSet {
+                context_key: matching_context_key(&track, &identities),
+                track,
+                candidates: vec![],
+            });
             continue;
         }
 
@@ -266,19 +280,27 @@ pub fn find_suggestions(
                 let candidates =
                     candidates_for_track(&track, &identities, recordings, &index, &hints);
 
-                if candidates.is_empty() {
-                    unmatched.push(unmatched_track(&track, "No MusicBrainz match found"));
-                } else {
-                    candidate_sets.push(CandidateSet { track, candidates });
-                }
+                candidate_sets.push(CandidateSet {
+                    context_key: matching_context_key(&track, &identities),
+                    track,
+                    candidates,
+                });
             }
             Err(error) => {
                 warnings.push(format!("Could not match “{}”: {error}", track.title));
-                unmatched.push(unmatched_track(&track, "MusicBrainz lookup failed"));
+                candidate_sets.push(CandidateSet {
+                    context_key: matching_context_key(&track, &identities),
+                    track,
+                    candidates: vec![],
+                });
             }
         }
     }
 
+    let (mut contextual_suggestions, assigned_track_ids, contextual_warnings) =
+        find_contextual_album_suggestions(client, &candidate_sets, &index, cancelled)?;
+    warnings.extend(contextual_warnings);
+    candidate_sets.retain(|set| !assigned_track_ids.contains(&set.track.id));
     apply_group_evidence(&mut candidate_sets);
 
     let mut groups: HashMap<String, SuggestionGroup> = HashMap::new();
@@ -384,11 +406,141 @@ pub fn find_suggestions(
         })
         .collect::<Result<Vec<_>, String>>()?;
 
+    contextual_suggestions.extend(suggestions);
+
     Ok(CleanupPlan {
-        suggestions,
+        suggestions: contextual_suggestions,
         unmatched,
         warnings,
     })
+}
+
+fn find_contextual_album_suggestions(
+    client: &MusicBrainzClient,
+    sets: &[CandidateSet],
+    index: &LibraryIndex,
+    cancelled: &AtomicBool,
+) -> Result<(Vec<AlbumSuggestion>, HashSet<i64>, Vec<String>), String> {
+    const MAX_CONTEXT_RELEASES: usize = 8;
+
+    let mut aggregate: HashMap<(String, String), (usize, f64, usize, usize)> = HashMap::new();
+    for (set_index, set) in sets.iter().enumerate() {
+        let mut best_by_release: HashMap<&str, &Candidate> = HashMap::new();
+        for candidate in set
+            .candidates
+            .iter()
+            .filter(|candidate| candidate.base_score >= 0.58)
+        {
+            best_by_release
+                .entry(&candidate.release_id)
+                .and_modify(|existing| {
+                    if candidate.base_score > existing.base_score {
+                        *existing = candidate;
+                    }
+                })
+                .or_insert(candidate);
+        }
+
+        for candidate in best_by_release.into_values() {
+            let entry = aggregate
+                .entry((set.context_key.clone(), candidate.release_id.clone()))
+                .or_insert((0, 0.0, 0, set_index));
+            entry.0 += 1;
+            entry.1 += candidate.base_score;
+            entry.2 = entry.2.max(candidate.library_match_count);
+            entry.3 = entry.3.min(set_index);
+        }
+    }
+
+    let mut hypotheses = aggregate
+        .into_iter()
+        .filter_map(
+            |(
+                (context_key, release_id),
+                (support_count, score_sum, library_match_count, first_index),
+            )| {
+                (support_count >= 2).then_some(ContextReleaseHypothesis {
+                    context_key,
+                    release_id,
+                    support_count,
+                    average_score: score_sum / support_count as f64,
+                    library_match_count,
+                    first_index,
+                })
+            },
+        )
+        .collect::<Vec<_>>();
+    hypotheses.sort_by(|left, right| {
+        right
+            .support_count
+            .cmp(&left.support_count)
+            .then_with(|| right.library_match_count.cmp(&left.library_match_count))
+            .then_with(|| right.average_score.total_cmp(&left.average_score))
+            .then_with(|| left.first_index.cmp(&right.first_index))
+    });
+
+    let mut assigned_track_ids = HashSet::new();
+    let mut suggestions = Vec::new();
+    let mut warnings = Vec::new();
+    let mut inspected_release_count = 0;
+    let empty_hints = MatchingHints::default();
+
+    for hypothesis in hypotheses {
+        if inspected_release_count >= MAX_CONTEXT_RELEASES {
+            break;
+        }
+        if cancelled.load(Ordering::Relaxed) {
+            return Err("Matching cancelled".into());
+        }
+
+        let targets = sets
+            .iter()
+            .filter(|set| {
+                set.context_key == hypothesis.context_key
+                    && !assigned_track_ids.contains(&set.track.id)
+            })
+            .map(|set| set.track.clone())
+            .collect::<Vec<_>>();
+        if targets.len() < 2 {
+            continue;
+        }
+        inspected_release_count += 1;
+        match client.release(&hypothesis.release_id) {
+            Ok(release) => {
+                let mut plan = match_release(release, &targets, index, &empty_hints);
+                let Some(mut suggestion) = plan.suggestions.pop() else {
+                    continue;
+                };
+                if suggestion.tracks.len() < 2 {
+                    continue;
+                }
+
+                for track in &suggestion.tracks {
+                    assigned_track_ids.insert(track.track_id);
+                }
+                match client.cover_art_url(&suggestion.release_id) {
+                    Ok(url) => suggestion.artwork_url = url,
+                    Err(error) => warnings.push(error),
+                }
+                suggestions.push((hypothesis.first_index, suggestion));
+            }
+            Err(error) => warnings.push(format!(
+                "Could not inspect contextual MusicBrainz release {}: {error}",
+                hypothesis.release_id
+            )),
+        }
+    }
+
+    suggestions.sort_by_key(|(first_index, _)| *first_index);
+
+    Ok((
+        suggestions
+            .into_iter()
+            .map(|(_, suggestion)| suggestion)
+            .collect(),
+        assigned_track_ids,
+        warnings,
+    ))
 }
 
 fn find_hinted_album_suggestions(
@@ -934,6 +1086,27 @@ impl LibraryIndex {
     }
 }
 
+fn matching_context_key(track: &Track, identities: &[SourceIdentity]) -> String {
+    if !track.album_artist.trim().is_empty()
+        && !track.album_artist.eq_ignore_ascii_case("Unknown Artist")
+    {
+        return normalize(&track.album_artist);
+    }
+
+    if let Some(identity) = identities
+        .iter()
+        .find(|identity| is_reliable_artist(&identity.artist))
+    {
+        return normalize(&identity.artist);
+    }
+
+    if is_reliable_artist(&track.artist) {
+        return normalize(&track.artist);
+    }
+
+    format!("track:{}", track.id)
+}
+
 fn source_identities(track: &Track, index: &LibraryIndex) -> Vec<SourceIdentity> {
     let title = clean_title(&track.title);
     let artist_reliable = is_reliable_artist(&track.artist);
@@ -1318,9 +1491,37 @@ mod tests {
     }
 
     #[test]
-    fn generic_music_artist_does_not_block_album_repair() {
+    fn generic_music_artist_uses_title_credit_for_context() {
+        let known = Track {
+            id: 1,
+            file_path: String::new(),
+            title: "Everlong".into(),
+            artist: "Foo Fighters".into(),
+            album_artist: "Foo Fighters".into(),
+            album: "The Essential Foo Fighters".into(),
+            track_num: None,
+            duration_secs: 250,
+            format: "MP3".into(),
+            tags: vec![],
+            updated_at: 0,
+            cover_data_url: None,
+        };
+        let downloaded = Track {
+            id: 2,
+            title: "Foo Fighters - My Hero".into(),
+            artist: "Music".into(),
+            album_artist: String::new(),
+            album: "Unsorted Tracks".into(),
+            ..known.clone()
+        };
+        let index = LibraryIndex::new(&[known]);
+        let identities = source_identities(&downloaded, &index);
+
         assert!(!is_reliable_artist("Music"));
-        assert!(is_reliable_artist("Foo Fighters"));
+        assert_eq!(
+            matching_context_key(&downloaded, &identities),
+            "foo fighters"
+        );
     }
 
     #[test]
