@@ -255,6 +255,8 @@ type ProgressProps = {
     open: boolean
     scopeLabel: string
     currentTrack?: string
+    completed?: number
+    totalTracks?: number
     onOpenChange: (open: boolean) => void
     onCancel: () => void
 }
@@ -263,9 +265,13 @@ export function CleanupProgressDialog({
     open,
     scopeLabel,
     currentTrack,
+    completed = 0,
+    totalTracks = 0,
     onOpenChange,
     onCancel,
 }: ProgressProps) {
+    const determinate = totalTracks > 1 && completed > 0
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-lg" showClose={false}>
@@ -286,9 +292,29 @@ export function CleanupProgressDialog({
                             className="h-1.5 overflow-hidden rounded-full bg-slate-800"
                             role="progressbar"
                             aria-label="Finding metadata suggestions"
+                            aria-valuemin={0}
+                            aria-valuemax={
+                                determinate ? totalTracks : undefined
+                            }
+                            aria-valuenow={determinate ? completed : undefined}
                         >
-                            <div className="cleanup-progress-indeterminate h-full w-1/3 rounded-full bg-blue-500" />
+                            {determinate ? (
+                                <div
+                                    className="h-full rounded-full bg-blue-500 transition-[width] duration-300"
+                                    style={{
+                                        width: `${Math.min(100, (completed / totalTracks) * 100)}%`,
+                                    }}
+                                />
+                            ) : (
+                                <div className="cleanup-progress-indeterminate h-full w-1/3 rounded-full bg-blue-500" />
+                            )}
                         </div>
+                        {totalTracks > 0 && (
+                            <div className="mt-2 text-right font-mono text-[11px] text-slate-600">
+                                {Math.min(completed, totalTracks)} /{" "}
+                                {totalTracks}
+                            </div>
+                        )}
                     </div>
                     <div className="flex items-start gap-3 rounded-xl border border-slate-800 bg-slate-950/40 p-4">
                         <Database className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" />

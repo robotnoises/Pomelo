@@ -29,7 +29,7 @@ pub struct MusicBrainzMatch {
     pub release_group_id: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackUpdate {
     pub id: i64,

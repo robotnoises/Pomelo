@@ -111,6 +111,14 @@ export type MusicCleanupHints = {
     releaseUrl: string
 }
 
+export type MusicCleanupProgress = {
+    jobId: string
+    stage: string
+    message: string
+    completed: number
+    total: number
+}
+
 export type MusicCleanupPlan = {
     suggestions: MusicCleanupAlbumSuggestion[]
     unmatched: MusicCleanupUnmatchedTrack[]
@@ -134,6 +142,11 @@ export type MusicCleanupArtworkChange = {
 export type ApplyMusicCleanupRequest = {
     changes: MusicCleanupTrackChange[]
     artwork: MusicCleanupArtworkChange[]
+}
+
+export type ApplyMusicCleanupResult = {
+    tracks: Track[]
+    warnings: string[]
 }
 
 export type DownloadJob = {

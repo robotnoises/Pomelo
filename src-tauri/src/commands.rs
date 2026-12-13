@@ -3,6 +3,7 @@ use crate::{
     db::{Track, TrackUpdate},
     ingest, library, AppState,
 };
+use serde::Serialize;
 use std::{
     path::PathBuf,
     process::Command,
@@ -11,7 +12,17 @@ use std::{
         Arc,
     },
 };
-use tauri::State;
+use tauri::{Emitter, State};
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MusicCleanupProgress {
+    job_id: String,
+    stage: String,
+    message: String,
+    completed: usize,
+    total: usize,
+}
 
 #[tauri::command]
 pub fn list_tracks(state: State<AppState>) -> Result<Vec<Track>, String> {
@@ -60,6 +71,7 @@ pub fn replace_album_cover(
 }
 #[tauri::command]
 pub async fn find_music_cleanup_suggestions(
+    app: tauri::AppHandle,
     state: State<'_, AppState>,
     track_ids: Vec<i64>,
     job_id: String,
@@ -101,6 +113,20 @@ pub async fn find_music_cleanup_suggestions(
                 (targets, library, musicbrainz_matches)
             };
 
+            let progress_job_id = job_id.clone();
+            let progress = |stage: &str, message: &str, completed: usize, total: usize| {
+                let _ = app.emit(
+                    "music-cleanup-progress",
+                    MusicCleanupProgress {
+                        job_id: progress_job_id.clone(),
+                        stage: stage.to_string(),
+                        message: message.to_string(),
+                        completed,
+                        total,
+                    },
+                );
+            };
+
             cleanup::find_suggestions(
                 &musicbrainz,
                 targets,
@@ -108,6 +134,7 @@ pub async fn find_music_cleanup_suggestions(
                 &musicbrainz_matches,
                 &cancelled,
                 hints.unwrap_or_default(),
+                &progress,
             )
         })();
 
@@ -144,13 +171,13 @@ pub fn cancel_music_cleanup(state: State<AppState>, job_id: String) -> Result<()
 pub async fn apply_music_cleanup(
     state: State<'_, AppState>,
     request: cleanup::ApplyCleanupRequest,
-) -> Result<Vec<Track>, String> {
+) -> Result<cleanup::ApplyCleanupResult, String> {
     let database = std::sync::Arc::clone(&state.db);
     let musicbrainz = std::sync::Arc::clone(&state.musicbrainz);
 
     tauri::async_runtime::spawn_blocking(move || {
-        let db = database.lock().map_err(|_| "Database lock failed")?;
-        cleanup::apply_changes(&db, &musicbrainz, request)
+        let mut db = database.lock().map_err(|_| "Database lock failed")?;
+        cleanup::apply_changes(&mut db, &musicbrainz, request)
     })
     .await
     .map_err(|error| format!("Cleanup task failed: {error}"))?

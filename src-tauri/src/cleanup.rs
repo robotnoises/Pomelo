@@ -8,6 +8,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
+    fs,
     io::Write,
     path::PathBuf,
     sync::{
@@ -109,6 +110,13 @@ pub enum MatchConfidence {
 pub struct ApplyCleanupRequest {
     pub changes: Vec<CleanupTrackChange>,
     pub artwork: Vec<CleanupArtworkChange>,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApplyCleanupResult {
+    pub tracks: Vec<Track>,
+    pub warnings: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -236,9 +244,12 @@ pub fn find_suggestions(
     musicbrainz_matches: &[MusicBrainzMatch],
     cancelled: &AtomicBool,
     hints: MatchingHints,
+    progress: &dyn Fn(&str, &str, usize, usize),
 ) -> Result<CleanupPlan, String> {
     let index = LibraryIndex::new(library, musicbrainz_matches);
+    progress("preparing", "Preparing selected tracks…", 0, targets.len());
     if !hints.release_url.trim().is_empty() {
+        progress("release", "Loading the selected release…", 0, 1);
         let release = client.release(&hints.release_url)?;
         let mut plan = match_release(release, &targets, &index, &hints);
         if cancelled.load(Ordering::Relaxed) {
@@ -271,24 +282,43 @@ pub fn find_suggestions(
                 }
             }
         }
+        progress("complete", "Suggestions ready", 1, 1);
         return Ok(plan);
     }
     if !hints.album.trim().is_empty() && !hints.album_artist.trim().is_empty() {
-        return find_hinted_album_suggestions(client, &targets, &index, cancelled, &hints);
+        progress("release", "Comparing album editions…", 0, 1);
+        let plan = find_hinted_album_suggestions(client, &targets, &index, cancelled, &hints)?;
+        progress("complete", "Suggestions ready", 1, 1);
+        return Ok(plan);
     }
+    progress(
+        "library",
+        "Checking confirmed library releases…",
+        0,
+        targets.len(),
+    );
     let (mut known_release_suggestions, known_release_track_ids, mut warnings) =
         find_known_release_suggestions(client, &targets, &index, cancelled)?;
     let mut candidate_sets = Vec::new();
     let mut unmatched = Vec::new();
 
-    for track in targets
+    let remaining_targets = targets
         .into_iter()
         .filter(|track| !known_release_track_ids.contains(&track.id))
-    {
+        .collect::<Vec<_>>();
+    let search_total = remaining_targets.len();
+
+    for (search_index, track) in remaining_targets.into_iter().enumerate() {
         if cancelled.load(Ordering::Relaxed) {
             return Err("Matching cancelled".into());
         }
 
+        progress(
+            "recordings",
+            &format!("Matching “{}”…", track.title),
+            search_index,
+            search_total,
+        );
         let identities = source_identities(&track, &index);
         let query = recording_query(&identities, &hints);
 
@@ -323,6 +353,12 @@ pub fn find_suggestions(
         }
     }
 
+    progress(
+        "albums",
+        "Comparing complete album tracklists…",
+        search_total,
+        search_total,
+    );
     let (mut contextual_suggestions, assigned_track_ids, contextual_warnings) =
         find_contextual_album_suggestions(client, &candidate_sets, &index, cancelled)?;
     warnings.extend(contextual_warnings);
@@ -438,6 +474,7 @@ pub fn find_suggestions(
     contextual_suggestions.extend(suggestions);
     known_release_suggestions.extend(contextual_suggestions);
 
+    progress("complete", "Suggestions ready", search_total, search_total);
     Ok(CleanupPlan {
         suggestions: known_release_suggestions,
         unmatched,
@@ -934,11 +971,100 @@ fn match_release(
     }
 }
 
-pub fn apply_changes(
+fn validate_cleanup_change(change: &CleanupTrackChange) -> Result<(), String> {
+    if change.title.trim().is_empty() {
+        return Err("A suggested title cannot be empty".into());
+    }
+    if change.album.trim().is_empty() || change.album_artist.trim().is_empty() {
+        return Err("Album and Album Artist are required for cleanup changes".into());
+    }
+    if change.track_num == Some(0) {
+        return Err("Track numbers must start at 1".into());
+    }
+
+    let identity_values = [
+        change.recording_id.as_deref(),
+        change.release_track_id.as_deref(),
+        change.release_id.as_deref(),
+        change.release_group_id.as_deref(),
+    ];
+    let provided = identity_values
+        .iter()
+        .filter(|value| value.is_some())
+        .count();
+    if provided != 0 && provided != identity_values.len() {
+        return Err("MusicBrainz identity data is incomplete".into());
+    }
+    if provided > 0
+        && identity_values
+            .into_iter()
+            .flatten()
+            .any(|value| !is_musicbrainz_id(value))
+    {
+        return Err("MusicBrainz identity data is invalid".into());
+    }
+
+    Ok(())
+}
+
+fn is_musicbrainz_id(value: &str) -> bool {
+    value.len() == 36
+        && value.chars().enumerate().all(|(index, character)| {
+            if [8, 13, 18, 23].contains(&index) {
+                character == '-'
+            } else {
+                character.is_ascii_hexdigit()
+            }
+        })
+}
+
+fn rollback_cleanup_updates(
     conn: &Connection,
+    applied: &[(Track, TrackUpdate)],
+    failed: Option<(&Track, &TrackUpdate)>,
+) {
+    let mut restore = applied
+        .iter()
+        .map(|(track, update)| (track, update))
+        .collect::<Vec<_>>();
+    if let Some(failed) = failed {
+        restore.push(failed);
+    }
+
+    for (original, attempted) in restore.into_iter().rev() {
+        let current = db::by_id(conn, original.id).unwrap_or_else(|_| original.clone());
+        let current_path = PathBuf::from(&current.file_path);
+        if !current_path.exists() {
+            if let Ok(attempted_path) = library::planned_path(original, attempted) {
+                if attempted_path.exists() {
+                    if let Some(parent) = current_path.parent() {
+                        let _ = fs::create_dir_all(parent);
+                    }
+                    let _ = fs::rename(attempted_path, &current_path);
+                }
+            }
+        }
+
+        let _ = library::update_and_organize(
+            conn,
+            TrackUpdate {
+                id: original.id,
+                title: original.title.clone(),
+                artist: original.artist.clone(),
+                album_artist: original.album_artist.clone(),
+                album: original.album.clone(),
+                track_num: original.track_num,
+                tags: original.tags.clone(),
+            },
+        );
+    }
+}
+
+pub fn apply_changes(
+    conn: &mut Connection,
     client: &MusicBrainzClient,
     request: ApplyCleanupRequest,
-) -> Result<Vec<Track>, String> {
+) -> Result<ApplyCleanupResult, String> {
     let library_tracks = db::list(conn)?;
     let by_id = library_tracks
         .iter()
@@ -950,6 +1076,7 @@ pub fn apply_changes(
     let mut changed_ids = HashSet::new();
 
     for change in request.changes {
+        validate_cleanup_change(&change)?;
         if !changed_ids.insert(change.track_id) {
             return Err(format!("Track {} appears more than once", change.track_id));
         }
@@ -1011,47 +1138,73 @@ pub fn apply_changes(
             ));
         }
 
-        updates.push((update, identity));
+        updates.push((update, identity, current.clone()));
     }
 
     let mut artwork_files = Vec::new();
+    let mut warnings = Vec::new();
 
     for artwork in request.artwork {
         if !changed_ids.contains(&artwork.track_id) {
             return Err("Artwork must belong to an accepted track".into());
         }
 
-        let bytes = client.download_cover_art(&artwork.artwork_url)?;
-        let mut temporary = tempfile::NamedTempFile::new()
-            .map_err(|error| format!("Could not prepare cover artwork: {error}"))?;
-        temporary
-            .write_all(&bytes)
-            .map_err(|error| format!("Could not save cover artwork: {error}"))?;
-        temporary
-            .flush()
-            .map_err(|error| format!("Could not save cover artwork: {error}"))?;
-        artwork_files.push((artwork.track_id, temporary));
-    }
+        let prepared = (|| {
+            let bytes = client.download_cover_art(&artwork.artwork_url)?;
+            let mut temporary = tempfile::NamedTempFile::new()
+                .map_err(|error| format!("Could not prepare cover artwork: {error}"))?;
+            temporary
+                .write_all(&bytes)
+                .map_err(|error| format!("Could not save cover artwork: {error}"))?;
+            temporary
+                .flush()
+                .map_err(|error| format!("Could not save cover artwork: {error}"))?;
+            Ok::<_, String>(temporary)
+        })();
 
-    for (update, identity) in updates {
-        let track_id = update.id;
-        library::update_and_organize(conn, update)?;
-        if let Some(identity) = identity {
-            db::upsert_musicbrainz_match(conn, &identity)?;
-        } else {
-            db::clear_musicbrainz_match(conn, track_id)?;
+        match prepared {
+            Ok(temporary) => artwork_files.push((artwork.track_id, temporary)),
+            Err(error) => warnings.push(error),
         }
     }
 
+    let transaction = conn.transaction().map_err(|error| error.to_string())?;
+    let mut applied = Vec::new();
+    for (update, identity, original) in updates {
+        let track_id = update.id;
+        if let Err(error) = library::update_and_organize(&transaction, update.clone()) {
+            rollback_cleanup_updates(&transaction, &applied, Some((&original, &update)));
+            return Err(error);
+        }
+        let identity_result = if let Some(identity) = identity {
+            db::upsert_musicbrainz_match(&transaction, &identity)
+        } else {
+            db::clear_musicbrainz_match(&transaction, track_id)
+        };
+        if let Err(error) = identity_result {
+            rollback_cleanup_updates(&transaction, &applied, Some((&original, &update)));
+            return Err(error);
+        }
+        applied.push((original, update));
+    }
+    transaction.commit().map_err(|error| error.to_string())?;
+
     for (track_id, temporary) in artwork_files {
-        library::replace_album_cover(
+        if let Err(error) = library::replace_album_cover(
             conn,
             track_id,
             temporary.path().to_string_lossy().into_owned(),
-        )?;
+        ) {
+            warnings.push(format!(
+                "Metadata was applied, but artwork could not be updated: {error}"
+            ));
+        }
     }
 
-    db::list(conn)
+    Ok(ApplyCleanupResult {
+        tracks: db::list(conn)?,
+        warnings,
+    })
 }
 
 fn candidates_for_track(
@@ -1757,6 +1910,29 @@ mod tests {
 
         assert_eq!(index.known_releases["release"].track_count, 1);
         assert_eq!(index.musicbrainz_by_track[&7].recording_id, "recording");
+    }
+
+    #[test]
+    fn rejects_incomplete_or_invalid_cleanup_identities() {
+        let mut change = CleanupTrackChange {
+            track_id: 1,
+            expected_updated_at: 0,
+            recording_id: Some("recording".into()),
+            release_track_id: None,
+            release_id: None,
+            release_group_id: None,
+            title: "Everlong".into(),
+            artist: "Foo Fighters".into(),
+            album_artist: "Foo Fighters".into(),
+            album: "The Essential Foo Fighters".into(),
+            track_num: Some(1),
+        };
+        assert!(validate_cleanup_change(&change).is_err());
+
+        change.recording_id = None;
+        assert!(validate_cleanup_change(&change).is_ok());
+        change.track_num = Some(0);
+        assert!(validate_cleanup_change(&change).is_err());
     }
 
     #[test]

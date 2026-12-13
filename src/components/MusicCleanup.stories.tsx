@@ -259,6 +259,24 @@ export const MatchingProgress: Story = {
                 open
                 scopeLabel="Not Organized"
                 currentTrack="Matching “Weird Fishes/Arpeggi”…"
+                completed={6}
+                totalTracks={20}
+                onOpenChange={() => {}}
+                onCancel={() => {}}
+            />
+        </div>
+    ),
+}
+
+export const MatchingProgressStarting: Story = {
+    render: () => (
+        <div className="h-screen bg-[#0b0b0c]">
+            <CleanupProgressDialog
+                open
+                scopeLabel="Selected from All Tracks"
+                currentTrack="Comparing album editions…"
+                completed={0}
+                totalTracks={1}
                 onOpenChange={() => {}}
                 onCancel={() => {}}
             />

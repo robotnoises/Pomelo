@@ -12,6 +12,7 @@ const API_ROOT: &str = "https://musicbrainz.org/ws/2";
 const COVER_ART_ROOT: &str = "https://coverartarchive.org";
 const MIN_REQUEST_INTERVAL: Duration = Duration::from_millis(1100);
 const CACHE_TTL: Duration = Duration::from_secs(60 * 60 * 24);
+const MAX_CACHE_ENTRIES: usize = 512;
 
 pub struct MusicBrainzClient {
     http: HttpClient,
@@ -170,16 +171,26 @@ impl MusicBrainzClient {
                         format!("Could not parse MusicBrainz response: {error}")
                     })?;
 
-                    self.cache
+                    let mut cache = self
+                        .cache
                         .lock()
-                        .map_err(|_| "MusicBrainz cache lock failed")?
-                        .insert(
-                            url.to_string(),
-                            CachedResponse {
-                                stored_at: Instant::now(),
-                                body,
-                            },
-                        );
+                        .map_err(|_| "MusicBrainz cache lock failed")?;
+                    if cache.len() >= MAX_CACHE_ENTRIES {
+                        if let Some(oldest) = cache
+                            .iter()
+                            .min_by_key(|(_, response)| response.stored_at)
+                            .map(|(key, _)| key.clone())
+                        {
+                            cache.remove(&oldest);
+                        }
+                    }
+                    cache.insert(
+                        url.to_string(),
+                        CachedResponse {
+                            stored_at: Instant::now(),
+                            body,
+                        },
+                    );
 
                     return Ok(parsed);
                 }

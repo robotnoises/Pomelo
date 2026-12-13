@@ -281,10 +281,22 @@ pub fn replace_album_cover(
     if organized_album {
         fs::write(album_dir.join("cover.jpg"), &jpeg).map_err(|error| error.to_string())?;
     }
+
+    let mut embed_errors = Vec::new();
     for target in targets {
-        embed_cover(&target, &jpeg)?;
+        if let Err(error) = embed_cover(&target, &jpeg) {
+            embed_errors.push(format!("{}: {error}", target.display()));
+        }
     }
-    scan(conn)
+
+    if !organized_album && !embed_errors.is_empty() {
+        return Err(format!(
+            "Could not embed artwork: {}",
+            embed_errors.join("; ")
+        ));
+    }
+
+    db::list(conn)
 }
 
 pub fn import_files(conn: &Connection, paths: Vec<String>) -> Result<Vec<Track>, String> {

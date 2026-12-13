@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog"
 import { sampleTracks } from "./sampleData"
 import type {
     ApplyMusicCleanupRequest,
+    ApplyMusicCleanupResult,
     MusicCleanupHints,
     MusicCleanupPlan,
     Track,
@@ -27,7 +28,9 @@ export interface PomeloApi {
         hints?: MusicCleanupHints,
     ): Promise<MusicCleanupPlan>
     cancelMusicCleanup(jobId: string): Promise<void>
-    applyMusicCleanup(request: ApplyMusicCleanupRequest): Promise<Track[]>
+    applyMusicCleanup(
+        request: ApplyMusicCleanupRequest,
+    ): Promise<ApplyMusicCleanupResult>
     inspectUrl(url: string): Promise<UrlInspection>
     ingestUrl(request: UrlIngestRequest): Promise<Track[]>
 }
@@ -116,8 +119,12 @@ export class TauriPomeloApi implements PomeloApi {
         await invoke("cancel_music_cleanup", { jobId })
     }
 
-    applyMusicCleanup(request: ApplyMusicCleanupRequest): Promise<Track[]> {
-        return invoke<Track[]>("apply_music_cleanup", { request })
+    applyMusicCleanup(
+        request: ApplyMusicCleanupRequest,
+    ): Promise<ApplyMusicCleanupResult> {
+        return invoke<ApplyMusicCleanupResult>("apply_music_cleanup", {
+            request,
+        })
     }
 
     inspectUrl(url: string): Promise<UrlInspection> {
@@ -217,7 +224,7 @@ export class InMemoryPomeloApi implements PomeloApi {
 
     async applyMusicCleanup(
         request: ApplyMusicCleanupRequest,
-    ): Promise<Track[]> {
+    ): Promise<ApplyMusicCleanupResult> {
         for (const change of request.changes) {
             const index = this.tracks.findIndex(
                 (track) => track.id === change.trackId,
@@ -236,7 +243,7 @@ export class InMemoryPomeloApi implements PomeloApi {
             }
         }
 
-        return this.snapshot()
+        return { tracks: this.snapshot(), warnings: [] }
     }
 
     async inspectUrl(url: string): Promise<UrlInspection> {

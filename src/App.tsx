@@ -1,4 +1,5 @@
 import { convertFileSrc } from "@tauri-apps/api/core"
+import { listen } from "@tauri-apps/api/event"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { AddMusicModal } from "./components/AddMusicModal"
 import { Sidebar } from "./components/Sidebar"
@@ -26,6 +27,7 @@ import type {
     LibraryFilter,
     MusicCleanupHints,
     MusicCleanupPlan,
+    MusicCleanupProgress,
     MusicCleanupTrackChange,
     Track,
     TrackUpdate,
@@ -116,6 +118,11 @@ export default function App({ api }: Props) {
     const [bulkCleanupEdit, setBulkCleanupEdit] =
         useState<BulkCleanupEdit | null>(null)
     const [applyingCleanup, setApplyingCleanup] = useState(false)
+    const [cleanupProgress, setCleanupProgress] = useState({
+        message: "Preparing selected tracks…",
+        completed: 0,
+        total: 0,
+    })
     const cleanupRequest = useRef(0)
     const cleanupJobId = useRef<string | null>(null)
     const [toast, setToast] = useState<{
@@ -141,6 +148,29 @@ export default function App({ api }: Props) {
             setPlayingId(initial?.id ?? null)
         })
     }, [api])
+
+    useEffect(() => {
+        if (!("__TAURI_INTERNALS__" in window)) return
+
+        let unlisten: (() => void) | undefined
+
+        void listen<MusicCleanupProgress>(
+            "music-cleanup-progress",
+            ({ payload }) => {
+                if (payload.jobId !== cleanupJobId.current) return
+
+                setCleanupProgress({
+                    message: payload.message,
+                    completed: payload.completed,
+                    total: payload.total,
+                })
+            },
+        ).then((stop) => {
+            unlisten = stop
+        })
+
+        return () => unlisten?.()
+    }, [])
 
     useEffect(() => {
         if (!toast) return
@@ -620,6 +650,11 @@ export default function App({ api }: Props) {
         setExcludedCleanupTrackIds(new Set())
         setBulkCleanupEdit(null)
         setApplyingCleanup(false)
+        setCleanupProgress({
+            message: "Preparing selected tracks…",
+            completed: 0,
+            total: 0,
+        })
     }
 
     const openCleanup = () => {
@@ -644,6 +679,11 @@ export default function App({ api }: Props) {
         cleanupRequest.current = requestId
         cleanupJobId.current = jobId
         setCleanupHints(hints)
+        setCleanupProgress({
+            message: "Preparing selected tracks…",
+            completed: 0,
+            total: cleanupScope.length,
+        })
         setCleanupDecisions({})
         setExcludedCleanupTrackIds(new Set())
         setBulkCleanupEdit(null)
@@ -761,23 +801,28 @@ export default function App({ api }: Props) {
         setApplyingCleanup(true)
 
         try {
-            const items = await api.applyMusicCleanup({ changes, artwork })
+            const result = await api.applyMusicCleanup({ changes, artwork })
 
-            setTracks(items)
+            setTracks(result.tracks)
             setSelectedTrackIds(new Set())
             setCoverCache({})
             requestedCovers.current.clear()
             closeCleanup()
+            const updatedMessage = `Updated ${changes.length} ${changes.length === 1 ? "track" : "tracks"}`
             showToast(
-                `Updated ${changes.length} ${changes.length === 1 ? "track" : "tracks"}`,
-                "success",
+                result.warnings.length > 0
+                    ? `${updatedMessage}. ${result.warnings[0]}`
+                    : updatedMessage,
+                result.warnings.length > 0 ? "info" : "success",
             )
         } catch (error) {
             setApplyingCleanup(false)
             showToast(
                 error instanceof Error
                     ? error.message
-                    : "Could not apply metadata changes",
+                    : typeof error === "string"
+                      ? error
+                      : "Could not apply metadata changes",
                 "error",
             )
         }
@@ -982,7 +1027,9 @@ export default function App({ api }: Props) {
             <CleanupProgressDialog
                 open={cleanupStep === "matching"}
                 scopeLabel={cleanupScopeLabel}
-                currentTrack="Searching MusicBrainz…"
+                currentTrack={cleanupProgress.message}
+                completed={cleanupProgress.completed}
+                totalTracks={cleanupProgress.total}
                 onOpenChange={(open) => {
                     if (!open) closeCleanup()
                 }}
