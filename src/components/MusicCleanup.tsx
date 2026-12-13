@@ -657,13 +657,14 @@ export function UnmatchedTracksDialog({
                                     !album.trim() ||
                                     !albumArtist.trim()
                                 }
-                                onClick={() =>
+                                onClick={() => {
                                     onAccept({
                                         trackIds: selected,
                                         album,
                                         albumArtist,
                                     })
-                                }
+                                    if (position === total) onReview()
+                                }}
                             >
                                 <Check />
                                 {value ? "Accepted" : "Accept"} for{" "}
@@ -677,14 +678,15 @@ export function UnmatchedTracksDialog({
                         <ArrowLeft />
                         Previous
                     </Button>
-                    <div className="flex gap-2">
-                        <Button variant="ghost" onClick={onSkip}>
-                            Skip
-                        </Button>
-                        <Button onClick={onReview}>
-                            Review accepted changes
-                        </Button>
-                    </div>
+                    <Button
+                        variant="ghost"
+                        onClick={() => {
+                            onSkip()
+                            if (position === total) onReview()
+                        }}
+                    >
+                        Skip
+                    </Button>
                 </div>
             </DialogContent>
         </Dialog>
@@ -822,23 +824,30 @@ function ReviewFooter({
                 Previous
             </Button>
             <div className="flex items-center gap-2">
-                <Button variant="ghost" onClick={onSkip}>
+                <Button
+                    variant="ghost"
+                    onClick={() => {
+                        onSkip()
+                        if (position === total) onReview()
+                    }}
+                >
                     {decision === "skipped" ? "Skipped" : "Skip"}
                 </Button>
                 <Button
                     variant={decision === "accepted" ? "default" : "primary"}
-                    onClick={onAccept}
+                    onClick={() => {
+                        onAccept()
+                        if (position === total) onReview()
+                    }}
                 >
                     {decision === "accepted" && <Check />}
                     {decision === "accepted" ? "Accepted" : "Accept changes"}
                 </Button>
-                {position < total ? (
+                {position < total && (
                     <Button onClick={onNext}>
                         Next
                         <ArrowRight />
                     </Button>
-                ) : (
-                    <Button onClick={onReview}>Review accepted changes</Button>
                 )}
             </div>
         </div>

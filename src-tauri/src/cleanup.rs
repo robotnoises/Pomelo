@@ -9,7 +9,6 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     fs,
-    io::Write,
     path::PathBuf,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -1149,21 +1148,8 @@ pub fn apply_changes(
             return Err("Artwork must belong to an accepted track".into());
         }
 
-        let prepared = (|| {
-            let bytes = client.download_cover_art(&artwork.artwork_url)?;
-            let mut temporary = tempfile::NamedTempFile::new()
-                .map_err(|error| format!("Could not prepare cover artwork: {error}"))?;
-            temporary
-                .write_all(&bytes)
-                .map_err(|error| format!("Could not save cover artwork: {error}"))?;
-            temporary
-                .flush()
-                .map_err(|error| format!("Could not save cover artwork: {error}"))?;
-            Ok::<_, String>(temporary)
-        })();
-
-        match prepared {
-            Ok(temporary) => artwork_files.push((artwork.track_id, temporary)),
+        match client.download_cover_art(&artwork.artwork_url) {
+            Ok(bytes) => artwork_files.push((artwork.track_id, bytes)),
             Err(error) => warnings.push(error),
         }
     }
@@ -1189,12 +1175,8 @@ pub fn apply_changes(
     }
     transaction.commit().map_err(|error| error.to_string())?;
 
-    for (track_id, temporary) in artwork_files {
-        if let Err(error) = library::replace_album_cover(
-            conn,
-            track_id,
-            temporary.path().to_string_lossy().into_owned(),
-        ) {
+    for (track_id, bytes) in artwork_files {
+        if let Err(error) = library::replace_album_cover_bytes(conn, track_id, &bytes) {
             warnings.push(format!(
                 "Metadata was applied, but artwork could not be updated: {error}"
             ));

@@ -257,13 +257,23 @@ pub fn replace_album_cover(
     track_id: i64,
     image_path: String,
 ) -> Result<Vec<Track>, String> {
+    let bytes = fs::read(&image_path)
+        .map_err(|error| format!("Could not read artwork at {image_path}: {error}"))?;
+    replace_album_cover_bytes(conn, track_id, &bytes)
+}
+
+pub fn replace_album_cover_bytes(
+    conn: &Connection,
+    track_id: i64,
+    image_bytes: &[u8],
+) -> Result<Vec<Track>, String> {
     let track = db::by_id(conn, track_id)?;
     let track_path = PathBuf::from(&track.file_path);
     let album_dir = track_path
         .parent()
         .ok_or("Track has no album folder")?
         .to_path_buf();
-    let jpeg = normalize_cover_to_jpeg(Path::new(&image_path))?;
+    let jpeg = normalize_cover_bytes(image_bytes)?;
     let organized_album = has_required_credits(&track.artist, &track.album_artist)
         && track.album != "Unsorted Tracks";
 
@@ -499,14 +509,9 @@ fn embedded_cover_jpeg(path: &Path) -> Option<Vec<u8>> {
     normalize_cover_bytes(picture.data()).ok()
 }
 
-fn normalize_cover_to_jpeg(path: &Path) -> Result<Vec<u8>, String> {
-    let image = image::open(path).map_err(|error| format!("Could not open artwork: {error}"))?;
-    encode_cover_jpeg(image)
-}
-
 fn normalize_cover_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
     let image = image::load_from_memory(bytes)
-        .map_err(|error| format!("Could not read embedded artwork: {error}"))?;
+        .map_err(|error| format!("Could not open artwork: {error}"))?;
     encode_cover_jpeg(image)
 }
 
