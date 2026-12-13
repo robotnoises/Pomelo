@@ -95,7 +95,8 @@ export type MusicCleanupUnmatchedTrack = {
 }
 
 export type MusicCleanupHints = {
-    artist: string
+    albumArtist: string
+    album: string
     releaseUrl: string
 }
 

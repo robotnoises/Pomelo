@@ -183,10 +183,20 @@ export const ReleaseMatchingHints: Story = {
     play: async ({ canvasElement }) => {
         const canvas = within(canvasElement.ownerDocument.body)
 
-        await userEvent.click(canvas.getByText("Refine matching"))
+        await userEvent.click(canvas.getByText("Refine"))
         await userEvent.type(
-            canvas.getByLabelText("Artist (optional)"),
+            canvas.getByLabelText("Album Artist (optional)"),
             "Foo Fighters",
+        )
+        await userEvent.type(
+            canvas.getByLabelText("Album (optional)"),
+            "The Essential Foo Fighters",
+        )
+        await expect(
+            canvas.getByRole("link", { name: "Search MusicBrainz" }),
+        ).toHaveAttribute(
+            "href",
+            expect.stringContaining("The%20Essential%20Foo%20Fighters"),
         )
         await userEvent.type(
             canvas.getByLabelText("MusicBrainz release URL or ID (optional)"),

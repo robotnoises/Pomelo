@@ -2,6 +2,7 @@ import {
     ArrowLeft,
     ArrowRight,
     Check,
+    ChevronRight,
     Database,
     Disc3,
     ExternalLink,
@@ -14,6 +15,11 @@ import {
 import { useEffect, useState } from "react"
 import { Button } from "./ui/button"
 import { Checkbox } from "./ui/checkbox"
+import {
+    Collapsible,
+    CollapsibleContent,
+    CollapsibleTrigger,
+} from "./ui/collapsible"
 import {
     Dialog,
     DialogContent,
@@ -85,15 +91,23 @@ export function CleanupConfirmationDialog({
     onOpenChange,
     onConfirm,
 }: ConfirmationProps) {
-    const [artist, setArtist] = useState("")
+    const [refineOpen, setRefineOpen] = useState(false)
+    const [albumArtist, setAlbumArtist] = useState("")
+    const [album, setAlbum] = useState("")
     const [releaseUrl, setReleaseUrl] = useState("")
 
     useEffect(() => {
         if (!open) return
 
-        setArtist("")
+        setRefineOpen(false)
+        setAlbumArtist("")
+        setAlbum("")
         setReleaseUrl("")
     }, [open])
+
+    const musicBrainzSearchUrl = `https://musicbrainz.org/search?query=${encodeURIComponent(
+        [album, albumArtist].filter((value) => value.trim()).join(" "),
+    )}&type=release&method=indexed`
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -104,45 +118,79 @@ export function CleanupConfirmationDialog({
                         Abracadabra?
                     </DialogTitle>
                     <DialogDescription className="mt-2 leading-5">
-                        Find better metadata and artwork for this view with
-                        MusicBrainz
+                        Find cleaner metadata and artwork for the selected
+                        tracks
                     </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-5 p-6">
                     <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
                         <span className="block text-xs text-slate-500">
-                            Current view
+                            Cleanup scope
                         </span>
                         <div className="mt-1 flex items-baseline justify-between gap-4">
                             <strong className="text-sm font-medium text-slate-100">
                                 {scopeLabel}
                             </strong>
                             <span className="font-mono text-xs text-slate-400">
-                                {trackCount} tracks
+                                {trackCount}{" "}
+                                {trackCount === 1 ? "track" : "tracks"}
                             </span>
                         </div>
                     </div>
                     <p className="text-[13px] leading-5 text-slate-400">
                         Review each suggestion before applying any changes
                     </p>
-                    <details className="text-[13px] text-slate-400">
-                        <summary className="cursor-pointer rounded focus-visible:outline-blue-500">
-                            Refine matching
-                        </summary>
-                        <div className="mt-4 space-y-4">
+                    <Collapsible
+                        open={refineOpen}
+                        onOpenChange={setRefineOpen}
+                        className="text-[13px] text-slate-400"
+                    >
+                        <CollapsibleTrigger asChild>
+                            <button
+                                type="button"
+                                className="flex items-center gap-1.5 rounded text-left hover:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/50"
+                            >
+                                <ChevronRight
+                                    className={`h-4 w-4 transition-transform ${refineOpen ? "rotate-90" : ""}`}
+                                />
+                                Refine
+                            </button>
+                        </CollapsibleTrigger>
+                        <CollapsibleContent className="mt-4 space-y-4">
                             <label className="block space-y-2">
-                                <span>Artist (optional)</span>
+                                <span>Album Artist (optional)</span>
                                 <Input
-                                    value={artist}
+                                    value={albumArtist}
                                     onChange={(event) =>
-                                        setArtist(event.target.value)
+                                        setAlbumArtist(event.target.value)
                                     }
                                     placeholder="Foo Fighters"
                                 />
                             </label>
                             <label className="block space-y-2">
-                                <span>
-                                    MusicBrainz release URL or ID (optional)
+                                <span>Album (optional)</span>
+                                <Input
+                                    value={album}
+                                    onChange={(event) =>
+                                        setAlbum(event.target.value)
+                                    }
+                                    placeholder="The Essential Foo Fighters"
+                                />
+                            </label>
+                            <label className="block space-y-2">
+                                <span className="flex items-center justify-between gap-3">
+                                    <span>
+                                        MusicBrainz release URL or ID (optional)
+                                    </span>
+                                    <a
+                                        href={musicBrainzSearchUrl}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        className="flex shrink-0 items-center gap-1 text-xs text-blue-400 hover:text-blue-300"
+                                    >
+                                        Search MusicBrainz
+                                        <ExternalLink className="h-3 w-3" />
+                                    </a>
                                 </span>
                                 <Input
                                     value={releaseUrl}
@@ -152,14 +200,8 @@ export function CleanupConfirmationDialog({
                                     placeholder="https://musicbrainz.org/release/…"
                                 />
                             </label>
-                            <p className="text-xs leading-5">
-                                With a release, only matching tracks are
-                                suggested. Track numbers follow its full
-                                sequence, including across discs and vinyl
-                                sides.
-                            </p>
-                        </div>
-                    </details>
+                        </CollapsibleContent>
+                    </Collapsible>
                     <div className="flex justify-end gap-2">
                         <Button onClick={() => onOpenChange(false)}>
                             Cancel
@@ -168,7 +210,8 @@ export function CleanupConfirmationDialog({
                             variant="primary"
                             onClick={() =>
                                 onConfirm({
-                                    artist: artist.trim(),
+                                    albumArtist: albumArtist.trim(),
+                                    album: album.trim(),
                                     releaseUrl: releaseUrl.trim(),
                                 })
                             }

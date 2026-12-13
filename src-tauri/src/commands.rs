@@ -1,5 +1,16 @@
-use crate::{cleanup, db::{Track, TrackUpdate}, ingest, library, AppState};
-use std::{path::PathBuf, process::Command, sync::{atomic::{AtomicBool, Ordering}, Arc}};
+use crate::{
+    cleanup,
+    db::{Track, TrackUpdate},
+    ingest, library, AppState,
+};
+use std::{
+    path::PathBuf,
+    process::Command,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+};
 use tauri::State;
 
 #[tauri::command]
@@ -23,7 +34,10 @@ pub fn save_track_tags(state: State<AppState>, update: TrackUpdate) -> Result<Tr
     library::update_and_organize(&db, update)
 }
 #[tauri::command]
-pub fn import_local_files(state: State<AppState>, paths: Vec<String>) -> Result<Vec<Track>, String> {
+pub fn import_local_files(
+    state: State<AppState>,
+    paths: Vec<String>,
+) -> Result<Vec<Track>, String> {
     let db = state.db.lock().map_err(|_| "Database lock failed")?;
     library::import_files(&db, paths)
 }
@@ -33,7 +47,11 @@ pub fn delete_track(state: State<AppState>, track_id: i64) -> Result<Vec<Track>,
     library::delete_track(&db, track_id)
 }
 #[tauri::command]
-pub fn replace_album_cover(state: State<AppState>, track_id: i64, image_path: String) -> Result<Vec<Track>, String> {
+pub fn replace_album_cover(
+    state: State<AppState>,
+    track_id: i64,
+    image_path: String,
+) -> Result<Vec<Track>, String> {
     let db = state.db.lock().map_err(|_| "Database lock failed")?;
     library::replace_album_cover(&db, track_id, image_path)
 }
@@ -79,11 +97,20 @@ pub async fn find_music_cleanup_suggestions(
                 (targets, library)
             };
 
-            cleanup::find_suggestions(&musicbrainz, targets, &library, &cancelled, hints.unwrap_or_default())
+            cleanup::find_suggestions(
+                &musicbrainz,
+                targets,
+                &library,
+                &cancelled,
+                hints.unwrap_or_default(),
+            )
         })();
 
         let mut active = cleanup_job.lock().map_err(|_| "Cleanup job lock failed")?;
-        if active.as_ref().is_some_and(|(active_id, _)| active_id == &job_id) {
+        if active
+            .as_ref()
+            .is_some_and(|(active_id, _)| active_id == &job_id)
+        {
             *active = None;
         }
         result
@@ -94,7 +121,10 @@ pub async fn find_music_cleanup_suggestions(
 
 #[tauri::command]
 pub fn cancel_music_cleanup(state: State<AppState>, job_id: String) -> Result<(), String> {
-    let active = state.cleanup_job.lock().map_err(|_| "Cleanup job lock failed")?;
+    let active = state
+        .cleanup_job
+        .lock()
+        .map_err(|_| "Cleanup job lock failed")?;
 
     if let Some((active_id, cancelled)) = active.as_ref() {
         if active_id == &job_id {
@@ -128,7 +158,11 @@ pub async fn inspect_url(url: String) -> Result<ingest::UrlInspection, String> {
         .map_err(|error| format!("Inspection task failed: {error}"))?
 }
 #[tauri::command]
-pub async fn ingest_url(state: State<'_, AppState>, url: String, playlist: bool) -> Result<Vec<Track>, String> {
+pub async fn ingest_url(
+    state: State<'_, AppState>,
+    url: String,
+    playlist: bool,
+) -> Result<Vec<Track>, String> {
     let database = std::sync::Arc::clone(&state.db);
     tauri::async_runtime::spawn_blocking(move || {
         ingest::from_url(&url, playlist)?;
@@ -145,14 +179,21 @@ pub fn reveal_ingest_log() -> Result<(), String> {
         std::fs::write(&path, "No ingestion errors have been logged yet.\n")
             .map_err(|error| error.to_string())?;
     }
-    Command::new("open").arg(path).spawn().map_err(|error| error.to_string())?;
+    Command::new("open")
+        .arg(path)
+        .spawn()
+        .map_err(|error| error.to_string())?;
     Ok(())
 }
 #[tauri::command]
 pub fn reveal_in_finder(target_path: Option<String>) -> Result<(), String> {
-    let path = target_path.map(PathBuf::from).unwrap_or(library::library_root()?);
+    let path = target_path
+        .map(PathBuf::from)
+        .unwrap_or(library::library_root()?);
     let mut command = Command::new("open");
-    if path.is_file() { command.arg("-R"); }
+    if path.is_file() {
+        command.arg("-R");
+    }
     command.arg(path).spawn().map_err(|e| e.to_string())?;
     Ok(())
 }

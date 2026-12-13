@@ -173,7 +173,9 @@ struct SuggestionGroup {
 #[serde(rename_all = "camelCase")]
 pub struct MatchingHints {
     #[serde(default)]
-    pub artist: String,
+    pub album_artist: String,
+    #[serde(default)]
+    pub album: String,
     #[serde(default)]
     pub release_url: String,
 }
@@ -188,7 +190,7 @@ pub fn find_suggestions(
     let index = LibraryIndex::new(library);
     if !hints.release_url.trim().is_empty() {
         let release = client.release(&hints.release_url)?;
-        let mut plan = match_release(release, &targets, &index, &hints.artist);
+        let mut plan = match_release(release, &targets, &index, &hints);
         if cancelled.load(Ordering::Relaxed) {
             return Err("Matching cancelled".into());
         }
@@ -209,13 +211,8 @@ pub fn find_suggestions(
             return Err("Matching cancelled".into());
         }
 
-        let mut identities = source_identities(&track, &index);
-        if !hints.artist.trim().is_empty() {
-            for identity in &mut identities {
-                identity.artist = hints.artist.trim().to_string();
-            }
-        }
-        let query = recording_query(&identities);
+        let identities = source_identities(&track, &index);
+        let query = recording_query(&identities, &hints);
 
         if query.is_empty() {
             unmatched.push(unmatched_track(&track, "Not enough metadata to search"));
@@ -224,7 +221,8 @@ pub fn find_suggestions(
 
         match client.search_recordings(&query) {
             Ok(recordings) => {
-                let candidates = candidates_for_track(&track, &identities, recordings, &index);
+                let candidates =
+                    candidates_for_track(&track, &identities, recordings, &index, &hints);
 
                 if candidates.is_empty() {
                     unmatched.push(unmatched_track(&track, "No MusicBrainz match found"));
@@ -354,7 +352,7 @@ fn match_release(
     mut release: crate::musicbrainz::ReleaseDetail,
     targets: &[Track],
     index: &LibraryIndex,
-    artist_hint: &str,
+    hints: &MatchingHints,
 ) -> CleanupPlan {
     release.media.sort_by_key(|medium| medium.position);
     let mut listing = Vec::new();
@@ -362,11 +360,24 @@ fn match_release(
         medium.tracks.sort_by_key(|track| track.position);
         listing.extend(medium.tracks.iter());
     }
-    let (album, album_artist, library_match_count) = preferred_album(
-        &release.title,
-        &artist_credit(&release.artist_credit),
-        index,
-    );
+    let release_album_artist = artist_credit(&release.artist_credit);
+    let (album, album_artist, library_match_count) =
+        preferred_album(&release.title, &release_album_artist, index);
+    if !release_matches_hints(&release.title, &release_album_artist, hints) {
+        return CleanupPlan {
+            suggestions: vec![],
+            unmatched: targets
+                .iter()
+                .map(|track| {
+                    unmatched_track(
+                        track,
+                        "The selected release does not match the album details",
+                    )
+                })
+                .collect(),
+            warnings: vec![],
+        };
+    }
     let mut proposals = Vec::new();
     for (local_index, track) in targets.iter().enumerate() {
         let identities = source_identities(track, index);
@@ -378,9 +389,6 @@ fn match_release(
                 &entry.artist_credit
             };
             let artist = artist_credit(credits);
-            if !artist_hint.trim().is_empty() && similarity(artist_hint, &artist) < 0.9 {
-                continue;
-            }
             if is_reliable_artist(&track.artist) && similarity(&track.artist, &artist) < 0.85 {
                 continue;
             }
@@ -591,6 +599,7 @@ fn candidates_for_track(
     identities: &[SourceIdentity],
     recordings: Vec<Recording>,
     index: &LibraryIndex,
+    hints: &MatchingHints,
 ) -> Vec<Candidate> {
     let mut by_release: HashMap<String, Candidate> = HashMap::new();
 
@@ -598,6 +607,10 @@ fn candidates_for_track(
         let recording_artist = artist_credit(&recording.artist_credit);
 
         for release in &recording.releases {
+            let release_album_artist = artist_credit(&release.artist_credit);
+            if !release_matches_hints(&release.title, &release_album_artist, hints) {
+                continue;
+            }
             let Some(release_group) = &release.release_group else {
                 continue;
             };
@@ -610,7 +623,7 @@ fn candidates_for_track(
             }) else {
                 continue;
             };
-            let album_artist = artist_credit(&release.artist_credit);
+            let album_artist = release_album_artist;
             let artist = preferred_artist(&recording_artist, index);
             let (album, album_artist, library_match_count) =
                 preferred_album(&release.title, &album_artist, index);
@@ -827,24 +840,30 @@ fn source_identities(track: &Track, index: &LibraryIndex) -> Vec<SourceIdentity>
     identities
 }
 
-fn recording_query(identities: &[SourceIdentity]) -> String {
+fn recording_query(identities: &[SourceIdentity], hints: &MatchingHints) -> String {
     identities
         .iter()
         .take(3)
         .map(|identity| {
-            let title = lucene_phrase(&identity.title);
+            let mut terms = vec![format!("recording:\"{}\"", lucene_phrase(&identity.title))];
 
-            if identity.artist.trim().is_empty() {
-                format!("recording:\"{title}\"")
-            } else {
-                format!(
-                    "(recording:\"{title}\" AND artist:\"{}\")",
-                    lucene_phrase(&identity.artist)
-                )
+            if !identity.artist.trim().is_empty() {
+                terms.push(format!("artist:\"{}\"", lucene_phrase(&identity.artist)));
             }
+            if !hints.album.trim().is_empty() {
+                terms.push(format!("release:\"{}\"", lucene_phrase(&hints.album)));
+            }
+
+            format!("({})", terms.join(" AND "))
         })
         .collect::<Vec<_>>()
         .join(" OR ")
+}
+
+fn release_matches_hints(album: &str, album_artist: &str, hints: &MatchingHints) -> bool {
+    (hints.album.trim().is_empty() || similarity(&hints.album, album) >= 0.9)
+        && (hints.album_artist.trim().is_empty()
+            || similarity(&hints.album_artist, album_artist) >= 0.9)
 }
 
 fn release_quality(release: &Release, identities: &[SourceIdentity]) -> f64 {
@@ -1137,7 +1156,16 @@ mod tests {
             make_track(3, "Unrelated song"),
             make_track(4, "Everlong"),
         ];
-        let plan = match_release(release, &targets, &LibraryIndex::default(), "Foo Fighters");
+        let plan = match_release(
+            release,
+            &targets,
+            &LibraryIndex::default(),
+            &MatchingHints {
+                album_artist: "Foo Fighters".into(),
+                album: "Anthology".into(),
+                release_url: String::new(),
+            },
+        );
         assert_eq!(plan.suggestions.len(), 1);
         assert_eq!(plan.suggestions[0].tracks.len(), 2);
         assert_eq!(plan.suggestions[0].tracks[1].suggested.track_num, Some(3));

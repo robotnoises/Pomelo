@@ -41,8 +41,8 @@ pub fn inspect_url(raw_url: &str) -> Result<UrlInspection, String> {
     let metadata: Value = serde_json::from_slice(&result.stdout)
         .map_err(|error| format!("Could not read media information: {error}"))?;
     let entries = metadata.get("entries").and_then(Value::as_array);
-    let is_playlist = metadata.get("_type").and_then(Value::as_str) == Some("playlist")
-        || entries.is_some();
+    let is_playlist =
+        metadata.get("_type").and_then(Value::as_str) == Some("playlist") || entries.is_some();
     let title = metadata
         .get("title")
         .and_then(Value::as_str)
@@ -52,9 +52,9 @@ pub fn inspect_url(raw_url: &str) -> Result<UrlInspection, String> {
         kind: if is_playlist { "playlist" } else { "track" }.into(),
         title,
         entry_count: entries.map(|items| items.iter().filter(|item| !item.is_null()).count()),
-        can_download_single: parsed.query_pairs().any(|(key, value)| {
-            key == "v" && !value.trim().is_empty()
-        }),
+        can_download_single: parsed
+            .query_pairs()
+            .any(|(key, value)| key == "v" && !value.trim().is_empty()),
     })
 }
 
@@ -72,7 +72,11 @@ pub fn from_url(raw_url: &str, playlist: bool) -> Result<usize, String> {
     let mut command = Command::new(&tools.yt_dlp);
 
     command.args([
-        if playlist { "--yes-playlist" } else { "--no-playlist" },
+        if playlist {
+            "--yes-playlist"
+        } else {
+            "--no-playlist"
+        },
         "--extract-audio",
         "--audio-format",
         "mp3",
@@ -142,7 +146,9 @@ pub fn from_url(raw_url: &str, playlist: bool) -> Result<usize, String> {
 
 pub fn log_path() -> Result<PathBuf, String> {
     let tools = runtime::tools_dir()?;
-    let directory = tools.parent().ok_or("Could not locate Pomelo support files")?;
+    let directory = tools
+        .parent()
+        .ok_or("Could not locate Pomelo support files")?;
 
     fs::create_dir_all(directory).map_err(|error| error.to_string())?;
 
@@ -191,8 +197,5 @@ fn append_log(event: &str, raw_url: &str, detail: &str) {
         .map(|duration| duration.as_secs())
         .unwrap_or_default();
 
-    let _ = writeln!(
-        file,
-        "[{timestamp}] {event}\nURL: {raw_url}\n{detail}\n---"
-    );
+    let _ = writeln!(file, "[{timestamp}] {event}\nURL: {raw_url}\n{detail}\n---");
 }

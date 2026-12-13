@@ -135,9 +135,11 @@ export const TrackList: Story = {
             <TrackTable
                 tracks={sampleTracks}
                 selectedId={1}
+                selectedTrackIds={new Set()}
                 playingId={1}
                 isPlaying={false}
                 onSelect={() => {}}
+                onSelectionChange={() => {}}
                 onPlay={() => {}}
             />
         </div>
@@ -150,9 +152,11 @@ export const LargeTrackList: Story = {
             <TrackTable
                 tracks={largeLibrary}
                 selectedId={1000}
+                selectedTrackIds={new Set()}
                 playingId={1000}
                 isPlaying={false}
                 onSelect={() => {}}
+                onSelectionChange={() => {}}
                 onPlay={() => {}}
             />
         </div>

@@ -11,14 +11,18 @@ import {
 } from "./ui/table"
 import { cn } from "../lib/utils"
 import { AbracadabraButton } from "./MusicCleanup"
+import { Button } from "./ui/button"
+import { Checkbox } from "./ui/checkbox"
 
 type Props = {
     tracks: Track[]
     selectedId: number | null
+    selectedTrackIds: Set<number>
     playingId: number | null
     isPlaying: boolean
     filterLabel?: string
     onSelect: (track: Track) => void
+    onSelectionChange: (trackIds: number[]) => void
     onPlay: (track: Track) => void
     onCleanup?: () => void
 }
@@ -42,15 +46,18 @@ const MIN_COLUMN_WIDTHS = [48, 140, 120, 120, 88, 72]
 export function TrackTable({
     tracks,
     selectedId,
+    selectedTrackIds,
     playingId,
     isPlaying,
     filterLabel = "All Tracks",
     onSelect,
+    onSelectionChange,
     onPlay,
     onCleanup,
 }: Props) {
     const scrollRef = useRef<HTMLDivElement>(null)
     const tableRef = useRef<HTMLTableElement>(null)
+    const lastSelectedTrackId = useRef<number | null>(null)
     const resizeRef = useRef<{
         index: number
         startX: number
@@ -81,6 +88,13 @@ export function TrackTable({
     useEffect(() => {
         if (scrollRef.current) scrollRef.current.scrollTop = 0
         setScrollTop(0)
+
+        if (
+            lastSelectedTrackId.current !== null &&
+            !tracks.some((track) => track.id === lastSelectedTrackId.current)
+        ) {
+            lastSelectedTrackId.current = null
+        }
     }, [tracks])
 
     useEffect(() => {
@@ -144,6 +158,43 @@ export function TrackTable({
         )
     }
 
+    const selectedCount = tracks.filter((track) =>
+        selectedTrackIds.has(track.id),
+    ).length
+    const allSelected = tracks.length > 0 && selectedCount === tracks.length
+    const someSelected = selectedCount > 0 && !allSelected
+
+    const toggleAll = () => {
+        onSelectionChange(allSelected ? [] : tracks.map((track) => track.id))
+        lastSelectedTrackId.current = null
+    }
+
+    const toggleTrack = (track: Track, shiftKey: boolean) => {
+        const next = new Set(selectedTrackIds)
+        const shouldSelect = !next.has(track.id)
+        const previousIndex = tracks.findIndex(
+            (item) => item.id === lastSelectedTrackId.current,
+        )
+        const currentIndex = tracks.findIndex((item) => item.id === track.id)
+
+        if (shiftKey && previousIndex >= 0 && currentIndex >= 0) {
+            const first = Math.min(previousIndex, currentIndex)
+            const last = Math.max(previousIndex, currentIndex)
+
+            for (const item of tracks.slice(first, last + 1)) {
+                if (shouldSelect) next.add(item.id)
+                else next.delete(item.id)
+            }
+        } else if (shouldSelect) {
+            next.add(track.id)
+        } else {
+            next.delete(track.id)
+        }
+
+        lastSelectedTrackId.current = track.id
+        onSelectionChange([...next])
+    }
+
     const start = Math.max(
         0,
         Math.floor(Math.max(0, scrollTop - HEADER_HEIGHT) / ROW_HEIGHT) -
@@ -169,11 +220,21 @@ export function TrackTable({
                         {tracks.length === 1 ? "track" : "tracks"}
                     </span>
                 </div>
-                {onCleanup && (
-                    <AbracadabraButton
-                        disabled={tracks.length === 0}
-                        onClick={onCleanup}
-                    />
+                {selectedCount > 0 && (
+                    <div className="flex items-center gap-1">
+                        <span className="mr-1 font-mono text-xs text-slate-400">
+                            {selectedCount} selected
+                        </span>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 px-2 text-xs text-slate-400"
+                            onClick={() => onSelectionChange([])}
+                        >
+                            Clear
+                        </Button>
+                        {onCleanup && <AbracadabraButton onClick={onCleanup} />}
+                    </div>
                 )}
             </div>
             <div
@@ -185,6 +246,7 @@ export function TrackTable({
             >
                 <Table ref={tableRef} className="min-w-[760px] table-fixed">
                     <colgroup>
+                        <col className="w-10" />
                         {columnWidths.map((width, index) => (
                             <col
                                 key={COLUMN_LABELS[index]}
@@ -194,6 +256,23 @@ export function TrackTable({
                     </colgroup>
                     <TableHeader className="sticky top-0 z-10 bg-slate-800/95 backdrop-blur">
                         <TableRow className="border-slate-800 hover:bg-transparent">
+                            <TableHead className="w-10 px-3">
+                                <Checkbox
+                                    aria-label="Select all tracks in this view"
+                                    checked={
+                                        allSelected
+                                            ? true
+                                            : someSelected
+                                              ? "indeterminate"
+                                              : false
+                                    }
+                                    className="border-slate-600/70 bg-slate-900/60"
+                                    onClick={(event) => {
+                                        event.stopPropagation()
+                                        toggleAll()
+                                    }}
+                                />
+                            </TableHead>
                             <ResizableHead
                                 index={0}
                                 label="#"
@@ -246,7 +325,7 @@ export function TrackTable({
                         {topSpacer > 0 && (
                             <tr aria-hidden="true">
                                 <td
-                                    colSpan={6}
+                                    colSpan={7}
                                     style={{
                                         height: topSpacer,
                                         padding: 0,
@@ -271,6 +350,22 @@ export function TrackTable({
                                             "bg-slate-800/70 text-slate-100 hover:bg-slate-800",
                                     )}
                                 >
+                                    <TableCell className="w-10 px-3">
+                                        <Checkbox
+                                            aria-label={`Select ${track.title}`}
+                                            checked={selectedTrackIds.has(
+                                                track.id,
+                                            )}
+                                            className="border-slate-600/60 bg-slate-900/50 opacity-60 transition-opacity hover:opacity-100 data-[state=checked]:opacity-100"
+                                            onClick={(event) => {
+                                                event.stopPropagation()
+                                                toggleTrack(
+                                                    track,
+                                                    event.shiftKey,
+                                                )
+                                            }}
+                                        />
+                                    </TableCell>
                                     <TableCell className="font-mono text-xs text-slate-500">
                                         {current ? (
                                             isPlaying ? (
@@ -316,7 +411,7 @@ export function TrackTable({
                         {bottomSpacer > 0 && (
                             <tr aria-hidden="true">
                                 <td
-                                    colSpan={6}
+                                    colSpan={7}
                                     style={{
                                         height: bottomSpacer,
                                         padding: 0,

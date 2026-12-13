@@ -42,6 +42,9 @@ type Props = {
 export default function App({ api }: Props) {
     const [tracks, setTracks] = useState<Track[]>([])
     const [selectedId, setSelectedId] = useState<number | null>(null)
+    const [selectedTrackIds, setSelectedTrackIds] = useState<Set<number>>(
+        new Set(),
+    )
     const [playingId, setPlayingId] = useState<number | null>(null)
     const [playing, setPlaying] = useState(false)
     const [elapsed, setElapsed] = useState(0)
@@ -122,6 +125,19 @@ export default function App({ api }: Props) {
         if (filter.type === "downloads" && downloads.length === 0)
             setFilter({ type: "recent" })
     }, [downloads.length, filter.type])
+
+    useEffect(() => {
+        setSelectedTrackIds(new Set())
+    }, [filter, search])
+
+    useEffect(() => {
+        const available = new Set(tracks.map((track) => track.id))
+
+        setSelectedTrackIds(
+            (selectedIds) =>
+                new Set([...selectedIds].filter((id) => available.has(id))),
+        )
+    }, [tracks])
 
     const selected = tracks.find((track) => track.id === selectedId) ?? null
     const current = tracks.find((track) => track.id === playingId) ?? null
@@ -560,10 +576,12 @@ export default function App({ api }: Props) {
     }
 
     const openCleanup = () => {
-        if (filtered.length === 0) return
+        const scope = filtered.filter((track) => selectedTrackIds.has(track.id))
 
-        setCleanupScope(structuredClone(filtered))
-        setCleanupScopeLabel(trackListLabel)
+        if (scope.length === 0) return
+
+        setCleanupScope(structuredClone(scope))
+        setCleanupScopeLabel(`Selected from ${trackListLabel}`)
         setCleanupPlan(null)
         setCleanupIndex(0)
         setCleanupDecisions({})
@@ -679,6 +697,7 @@ export default function App({ api }: Props) {
             const items = await api.applyMusicCleanup({ changes, artwork })
 
             setTracks(items)
+            setSelectedTrackIds(new Set())
             setCoverCache({})
             requestedCovers.current.clear()
             closeCleanup()
@@ -813,9 +832,13 @@ export default function App({ api }: Props) {
                         tracks={filtered}
                         filterLabel={trackListLabel}
                         selectedId={selectedId}
+                        selectedTrackIds={selectedTrackIds}
                         playingId={playingId}
                         isPlaying={playing}
                         onSelect={(track) => setSelectedId(track.id)}
+                        onSelectionChange={(trackIds) =>
+                            setSelectedTrackIds(new Set(trackIds))
+                        }
                         onPlay={playTrack}
                         onCleanup={openCleanup}
                     />
