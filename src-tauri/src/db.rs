@@ -19,6 +19,16 @@ pub struct Track {
     pub cover_data_url: Option<String>,
 }
 
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MusicBrainzMatch {
+    pub track_id: i64,
+    pub recording_id: String,
+    pub release_track_id: String,
+    pub release_id: String,
+    pub release_group_id: String,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackUpdate {
@@ -51,7 +61,16 @@ pub fn init(path: &Path) -> Result<Connection, String> {
            tags_json TEXT NOT NULL DEFAULT '[]',
            updated_at INTEGER NOT NULL DEFAULT (unixepoch())
          );
-         CREATE INDEX IF NOT EXISTS idx_tracks_album_artist ON tracks(album_artist);",
+         CREATE INDEX IF NOT EXISTS idx_tracks_album_artist ON tracks(album_artist);
+         CREATE TABLE IF NOT EXISTS track_musicbrainz_matches (
+           track_id INTEGER PRIMARY KEY REFERENCES tracks(id) ON DELETE CASCADE,
+           recording_id TEXT NOT NULL,
+           release_track_id TEXT NOT NULL,
+           release_id TEXT NOT NULL,
+           release_group_id TEXT NOT NULL,
+           matched_at INTEGER NOT NULL DEFAULT (unixepoch())
+         );
+         CREATE INDEX IF NOT EXISTS idx_track_musicbrainz_release ON track_musicbrainz_matches(release_id);",
     )
     .map_err(|e| e.to_string())?;
     let has_needs_review = {
@@ -117,6 +136,55 @@ pub fn apply_update(conn: &Connection, track: &Track) -> Result<(), String> {
     Ok(())
 }
 
+pub fn list_musicbrainz_matches(conn: &Connection) -> Result<Vec<MusicBrainzMatch>, String> {
+    let mut statement = conn
+        .prepare(
+            "SELECT track_id,recording_id,release_track_id,release_id,release_group_id FROM track_musicbrainz_matches",
+        )
+        .map_err(|error| error.to_string())?;
+    let rows = statement
+        .query_map([], |row| {
+            Ok(MusicBrainzMatch {
+                track_id: row.get(0)?,
+                recording_id: row.get(1)?,
+                release_track_id: row.get(2)?,
+                release_id: row.get(3)?,
+                release_group_id: row.get(4)?,
+            })
+        })
+        .map_err(|error| error.to_string())?;
+
+    rows.collect::<Result<Vec<_>, _>>()
+        .map_err(|error| error.to_string())
+}
+
+pub fn upsert_musicbrainz_match(
+    conn: &Connection,
+    identity: &MusicBrainzMatch,
+) -> Result<(), String> {
+    conn.execute(
+        "INSERT INTO track_musicbrainz_matches (track_id,recording_id,release_track_id,release_id,release_group_id,matched_at) VALUES (?1,?2,?3,?4,?5,unixepoch()) ON CONFLICT(track_id) DO UPDATE SET recording_id=excluded.recording_id,release_track_id=excluded.release_track_id,release_id=excluded.release_id,release_group_id=excluded.release_group_id,matched_at=unixepoch()",
+        params![
+            identity.track_id,
+            identity.recording_id,
+            identity.release_track_id,
+            identity.release_id,
+            identity.release_group_id,
+        ],
+    )
+    .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+pub fn clear_musicbrainz_match(conn: &Connection, track_id: i64) -> Result<(), String> {
+    conn.execute(
+        "DELETE FROM track_musicbrainz_matches WHERE track_id=?1",
+        [track_id],
+    )
+    .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
 pub fn delete(conn: &Connection, id: i64) -> Result<(), String> {
     conn.execute("DELETE FROM tracks WHERE id=?1", [id])
         .map_err(|e| e.to_string())?;
@@ -155,4 +223,50 @@ pub fn remove_missing(conn: &Connection) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stores_and_clears_musicbrainz_identity() {
+        let directory = tempfile::tempdir().unwrap();
+        let connection = init(&directory.path().join("library.sqlite3")).unwrap();
+        let track = Track {
+            id: 0,
+            file_path: directory
+                .path()
+                .join("track.mp3")
+                .to_string_lossy()
+                .into_owned(),
+            title: "Everlong".into(),
+            artist: "Foo Fighters".into(),
+            album_artist: "Foo Fighters".into(),
+            album: "The Essential Foo Fighters".into(),
+            track_num: Some(1),
+            duration_secs: 250,
+            format: "MP3".into(),
+            tags: vec![],
+            updated_at: 0,
+            cover_data_url: None,
+        };
+        upsert(&connection, &track).unwrap();
+        let track_id = list(&connection).unwrap()[0].id;
+        let identity = MusicBrainzMatch {
+            track_id,
+            recording_id: "recording".into(),
+            release_track_id: "release-track".into(),
+            release_id: "release".into(),
+            release_group_id: "release-group".into(),
+        };
+
+        upsert_musicbrainz_match(&connection, &identity).unwrap();
+        let stored = list_musicbrainz_matches(&connection).unwrap();
+        assert_eq!(stored.len(), 1);
+        assert_eq!(stored[0].release_id, "release");
+
+        clear_musicbrainz_match(&connection, track_id).unwrap();
+        assert!(list_musicbrainz_matches(&connection).unwrap().is_empty());
+    }
 }

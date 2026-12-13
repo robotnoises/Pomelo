@@ -1,5 +1,5 @@
 use crate::{
-    db::{self, Track, TrackUpdate},
+    db::{self, MusicBrainzMatch, Track, TrackUpdate},
     library,
     musicbrainz::{ArtistCredit, MusicBrainzClient, Recording, Release, ReleaseSearchResult},
 };
@@ -58,6 +58,9 @@ pub struct TrackSuggestion {
     pub track_id: i64,
     pub expected_updated_at: i64,
     pub recording_id: String,
+    pub release_track_id: String,
+    pub release_id: String,
+    pub release_group_id: String,
     pub before: SuggestedMetadata,
     pub suggested: SuggestedMetadata,
     pub score: f64,
@@ -113,6 +116,14 @@ pub struct ApplyCleanupRequest {
 pub struct CleanupTrackChange {
     pub track_id: i64,
     pub expected_updated_at: i64,
+    #[serde(default)]
+    pub recording_id: Option<String>,
+    #[serde(default)]
+    pub release_track_id: Option<String>,
+    #[serde(default)]
+    pub release_id: Option<String>,
+    #[serde(default)]
+    pub release_group_id: Option<String>,
     pub title: String,
     pub artist: String,
     pub album_artist: String,
@@ -130,6 +141,7 @@ pub struct CleanupArtworkChange {
 #[derive(Clone)]
 struct Candidate {
     recording_id: String,
+    release_track_id: String,
     release_id: String,
     release_group_id: String,
     title: String,
@@ -160,6 +172,15 @@ struct SourceIdentity {
 struct LibraryIndex {
     artists: HashMap<String, (String, usize)>,
     albums: HashMap<(String, String), AlbumIdentity>,
+    musicbrainz_by_track: HashMap<i64, MusicBrainzMatch>,
+    known_releases: HashMap<String, KnownReleaseIdentity>,
+}
+
+struct KnownReleaseIdentity {
+    release_id: String,
+    album: String,
+    album_artist: String,
+    track_count: usize,
 }
 
 struct AlbumIdentity {
@@ -212,10 +233,11 @@ pub fn find_suggestions(
     client: &MusicBrainzClient,
     targets: Vec<Track>,
     library: &[Track],
+    musicbrainz_matches: &[MusicBrainzMatch],
     cancelled: &AtomicBool,
     hints: MatchingHints,
 ) -> Result<CleanupPlan, String> {
-    let index = LibraryIndex::new(library);
+    let index = LibraryIndex::new(library, musicbrainz_matches);
     if !hints.release_url.trim().is_empty() {
         let release = client.release(&hints.release_url)?;
         let mut plan = match_release(release, &targets, &index, &hints);
@@ -254,11 +276,15 @@ pub fn find_suggestions(
     if !hints.album.trim().is_empty() && !hints.album_artist.trim().is_empty() {
         return find_hinted_album_suggestions(client, &targets, &index, cancelled, &hints);
     }
+    let (mut known_release_suggestions, known_release_track_ids, mut warnings) =
+        find_known_release_suggestions(client, &targets, &index, cancelled)?;
     let mut candidate_sets = Vec::new();
     let mut unmatched = Vec::new();
-    let mut warnings = Vec::new();
 
-    for track in targets {
+    for track in targets
+        .into_iter()
+        .filter(|track| !known_release_track_ids.contains(&track.id))
+    {
         if cancelled.load(Ordering::Relaxed) {
             return Err("Matching cancelled".into());
         }
@@ -337,6 +363,9 @@ pub fn find_suggestions(
             track_id: set.track.id,
             expected_updated_at: set.track.updated_at,
             recording_id: best.recording_id.clone(),
+            release_track_id: best.release_track_id.clone(),
+            release_id: best.release_id.clone(),
+            release_group_id: best.release_group_id.clone(),
             before,
             suggested,
             score: rounded_score(best.adjusted_score),
@@ -407,12 +436,103 @@ pub fn find_suggestions(
         .collect::<Result<Vec<_>, String>>()?;
 
     contextual_suggestions.extend(suggestions);
+    known_release_suggestions.extend(contextual_suggestions);
 
     Ok(CleanupPlan {
-        suggestions: contextual_suggestions,
+        suggestions: known_release_suggestions,
         unmatched,
         warnings,
     })
+}
+
+fn find_known_release_suggestions(
+    client: &MusicBrainzClient,
+    targets: &[Track],
+    index: &LibraryIndex,
+    cancelled: &AtomicBool,
+) -> Result<(Vec<AlbumSuggestion>, HashSet<i64>, Vec<String>), String> {
+    const MAX_KNOWN_RELEASES: usize = 6;
+
+    let mut releases = index.known_releases.values().collect::<Vec<_>>();
+    releases.sort_by(|left, right| right.track_count.cmp(&left.track_count));
+
+    let mut assigned_track_ids = HashSet::new();
+    let mut suggestions = Vec::new();
+    let mut warnings = Vec::new();
+    let empty_hints = MatchingHints::default();
+
+    for known in releases.into_iter().take(MAX_KNOWN_RELEASES) {
+        if cancelled.load(Ordering::Relaxed) {
+            return Err("Matching cancelled".into());
+        }
+
+        let relevant = targets
+            .iter()
+            .filter(|track| !assigned_track_ids.contains(&track.id))
+            .filter(|track| {
+                let exact_release = index
+                    .musicbrainz_by_track
+                    .get(&track.id)
+                    .is_some_and(|identity| identity.release_id == known.release_id);
+                if exact_release {
+                    return true;
+                }
+
+                let identities = source_identities(track, index);
+                let same_artist =
+                    matching_context_key(track, &identities) == normalize(&known.album_artist);
+                let compatible_album = is_placeholder_album(&track.album)
+                    || (normalize(&track.album) == normalize(&known.album)
+                        && normalize(&track.album_artist) == normalize(&known.album_artist));
+
+                same_artist && compatible_album
+            })
+            .cloned()
+            .collect::<Vec<_>>();
+        if relevant.is_empty() {
+            continue;
+        }
+
+        match client.release(&known.release_id) {
+            Ok(release) => {
+                let mut plan = match_release(release, &relevant, index, &empty_hints);
+                let Some(mut suggestion) = plan.suggestions.pop() else {
+                    continue;
+                };
+                suggestion.release = format!("{} · known library release", suggestion.release);
+                for track in &suggestion.tracks {
+                    assigned_track_ids.insert(track.track_id);
+                }
+                suggestion.tracks.retain(|track| {
+                    let already_confirmed = index
+                        .musicbrainz_by_track
+                        .get(&track.track_id)
+                        .is_some_and(|identity| identity.release_id == track.release_id);
+
+                    !already_confirmed
+                        || track.before.title != track.suggested.title
+                        || track.before.artist != track.suggested.artist
+                        || track.before.album_artist != track.suggested.album_artist
+                        || track.before.album != track.suggested.album
+                        || track.before.track_num != track.suggested.track_num
+                });
+                if suggestion.tracks.is_empty() {
+                    continue;
+                }
+                match client.cover_art_url(&suggestion.release_id) {
+                    Ok(url) => suggestion.artwork_url = url,
+                    Err(error) => warnings.push(error),
+                }
+                suggestions.push(suggestion);
+            }
+            Err(error) => warnings.push(format!(
+                "Could not inspect known MusicBrainz release {}: {error}",
+                known.release_id
+            )),
+        }
+    }
+
+    Ok((suggestions, assigned_track_ids, warnings))
 }
 
 fn find_contextual_album_suggestions(
@@ -672,6 +792,21 @@ fn match_release(
     }
     let mut proposals = Vec::new();
     for (local_index, track) in targets.iter().enumerate() {
+        if let Some(identity) = index
+            .musicbrainz_by_track
+            .get(&track.id)
+            .filter(|identity| identity.release_id == release.id)
+        {
+            let known_position = listing.iter().position(|entry| {
+                (!identity.release_track_id.is_empty() && entry.id == identity.release_track_id)
+                    || entry.recording.id == identity.recording_id
+            });
+            if let Some(position) = known_position {
+                proposals.push((local_index, position, 1.0));
+                continue;
+            }
+        }
+
         let identities = source_identities(track, index);
         let mut scores = Vec::new();
         for (position, entry) in listing.iter().enumerate() {
@@ -744,6 +879,9 @@ fn match_release(
             track_id: track.id,
             expected_updated_at: track.updated_at,
             recording_id: entry.recording.id.clone(),
+            release_track_id: entry.id.clone(),
+            release_id: release.id.clone(),
+            release_group_id: release.release_group.id.clone(),
             before: metadata_from_track(track),
             suggested: SuggestedMetadata {
                 title: entry.title.clone(),
@@ -827,6 +965,26 @@ pub fn apply_changes(
             ));
         }
 
+        let identity = match (
+            change.recording_id,
+            change.release_track_id,
+            change.release_id,
+            change.release_group_id,
+        ) {
+            (
+                Some(recording_id),
+                Some(release_track_id),
+                Some(release_id),
+                Some(release_group_id),
+            ) if !recording_id.is_empty() && !release_id.is_empty() => Some(MusicBrainzMatch {
+                track_id: change.track_id,
+                recording_id,
+                release_track_id,
+                release_id,
+                release_group_id,
+            }),
+            _ => None,
+        };
         let update = TrackUpdate {
             id: change.track_id,
             title: change.title,
@@ -853,7 +1011,7 @@ pub fn apply_changes(
             ));
         }
 
-        updates.push(update);
+        updates.push((update, identity));
     }
 
     let mut artwork_files = Vec::new();
@@ -875,8 +1033,14 @@ pub fn apply_changes(
         artwork_files.push((artwork.track_id, temporary));
     }
 
-    for update in updates {
+    for (update, identity) in updates {
+        let track_id = update.id;
         library::update_and_organize(conn, update)?;
+        if let Some(identity) = identity {
+            db::upsert_musicbrainz_match(conn, &identity)?;
+        } else {
+            db::clear_musicbrainz_match(conn, track_id)?;
+        }
     }
 
     for (track_id, temporary) in artwork_files {
@@ -929,6 +1093,11 @@ fn candidates_for_track(
                 release_track.0.title.trim().to_string()
             };
             let duration = release_track.0.length.or(recording.length);
+            let known_release_count = index
+                .known_releases
+                .get(&release.id)
+                .map(|identity| identity.track_count)
+                .unwrap_or_default();
             let base_score = candidate_score(
                 track,
                 identities,
@@ -938,9 +1107,11 @@ fn candidates_for_track(
                 &recording_artist,
                 duration,
                 library_match_count,
+                known_release_count,
             );
             let candidate = Candidate {
                 recording_id: recording.id.clone(),
+                release_track_id: release_track.0.id.clone(),
                 release_id: release.id.clone(),
                 release_group_id: release_group.id.clone(),
                 title,
@@ -977,6 +1148,7 @@ fn candidate_score(
     artist: &str,
     duration_ms: Option<u64>,
     library_match_count: usize,
+    known_release_count: usize,
 ) -> f64 {
     let identity_score = identities
         .iter()
@@ -1001,13 +1173,15 @@ fn candidate_score(
         0.0
     };
     let library_bonus = (library_match_count.min(8) as f64) * 0.0125;
+    let known_release_bonus = (known_release_count.min(6) as f64) * 0.02;
 
     (musicbrainz_score * 0.24
         + identity_score * 0.42
         + duration_score * 0.18
         + release_score * 0.16
         + current_album_bonus
-        + library_bonus)
+        + library_bonus
+        + known_release_bonus)
         .min(1.0)
 }
 
@@ -1059,8 +1233,31 @@ fn apply_group_evidence(sets: &mut [CandidateSet]) {
 }
 
 impl LibraryIndex {
-    fn new(tracks: &[Track]) -> Self {
+    fn new(tracks: &[Track], musicbrainz_matches: &[MusicBrainzMatch]) -> Self {
         let mut index = Self::default();
+        let tracks_by_id = tracks
+            .iter()
+            .map(|track| (track.id, track))
+            .collect::<HashMap<_, _>>();
+
+        for identity in musicbrainz_matches {
+            index
+                .musicbrainz_by_track
+                .insert(identity.track_id, identity.clone());
+            let Some(track) = tracks_by_id.get(&identity.track_id) else {
+                continue;
+            };
+            let release = index
+                .known_releases
+                .entry(identity.release_id.clone())
+                .or_insert_with(|| KnownReleaseIdentity {
+                    release_id: identity.release_id.clone(),
+                    album: track.album.clone(),
+                    album_artist: track.album_artist.clone(),
+                    track_count: 0,
+                });
+            release.track_count += 1;
+        }
 
         for track in tracks {
             if !track.artist.trim().is_empty() {
@@ -1443,13 +1640,13 @@ mod tests {
             "release-group": {"id": "group"},
             "media": [
                 {"position": 1, "tracks": [
-                    {"position": 1, "title": "Everlong", "length": 250000,
+                    {"id": "track-one", "position": 1, "title": "Everlong", "length": 250000,
                      "recording": {"id": "one", "title": "Everlong", "artist-credit": [{"name": "Foo Fighters"}]}},
-                    {"position": 2, "title": "My Hero", "length": 260000,
+                    {"id": "track-two", "position": 2, "title": "My Hero", "length": 260000,
                      "recording": {"id": "two", "title": "My Hero", "artist-credit": [{"name": "Foo Fighters"}]}}
                 ]},
                 {"position": 2, "tracks": [
-                    {"position": 1, "title": "Everlong (acoustic)", "length": 250000,
+                    {"id": "track-three", "position": 1, "title": "Everlong (acoustic)", "length": 250000,
                      "recording": {"id": "three", "title": "Everlong (acoustic)", "artist-credit": [{"name": "Foo Fighters"}]}}
                 ]}
             ]
@@ -1474,10 +1671,18 @@ mod tests {
             make_track(3, "Unrelated song"),
             make_track(4, "Everlong"),
         ];
+        let persisted = MusicBrainzMatch {
+            track_id: 3,
+            recording_id: "two".into(),
+            release_track_id: "track-two".into(),
+            release_id: "release".into(),
+            release_group_id: "group".into(),
+        };
+        let index = LibraryIndex::new(&targets, &[persisted]);
         let plan = match_release(
             release,
             &targets,
-            &LibraryIndex::default(),
+            &index,
             &MatchingHints {
                 album_artist: "Foo Fighters".into(),
                 album: "Anthology".into(),
@@ -1485,9 +1690,10 @@ mod tests {
             },
         );
         assert_eq!(plan.suggestions.len(), 1);
-        assert_eq!(plan.suggestions[0].tracks.len(), 2);
-        assert_eq!(plan.suggestions[0].tracks[1].suggested.track_num, Some(3));
-        assert_eq!(plan.unmatched.len(), 2);
+        assert_eq!(plan.suggestions[0].tracks.len(), 3);
+        assert_eq!(plan.suggestions[0].tracks[1].suggested.title, "My Hero");
+        assert_eq!(plan.suggestions[0].tracks[2].suggested.track_num, Some(3));
+        assert_eq!(plan.unmatched.len(), 1);
     }
 
     #[test]
@@ -1514,7 +1720,7 @@ mod tests {
             album: "Unsorted Tracks".into(),
             ..known.clone()
         };
-        let index = LibraryIndex::new(&[known]);
+        let index = LibraryIndex::new(&[known], &[]);
         let identities = source_identities(&downloaded, &index);
 
         assert!(!is_reliable_artist("Music"));
@@ -1522,6 +1728,35 @@ mod tests {
             matching_context_key(&downloaded, &identities),
             "foo fighters"
         );
+    }
+
+    #[test]
+    fn indexes_previously_confirmed_releases() {
+        let track = Track {
+            id: 7,
+            file_path: String::new(),
+            title: "Everlong".into(),
+            artist: "Foo Fighters".into(),
+            album_artist: "Foo Fighters".into(),
+            album: "The Essential Foo Fighters".into(),
+            track_num: Some(1),
+            duration_secs: 250,
+            format: "MP3".into(),
+            tags: vec![],
+            updated_at: 0,
+            cover_data_url: None,
+        };
+        let identity = MusicBrainzMatch {
+            track_id: 7,
+            recording_id: "recording".into(),
+            release_track_id: "release-track".into(),
+            release_id: "release".into(),
+            release_group_id: "release-group".into(),
+        };
+        let index = LibraryIndex::new(&[track], &[identity]);
+
+        assert_eq!(index.known_releases["release"].track_count, 1);
+        assert_eq!(index.musicbrainz_by_track[&7].recording_id, "recording");
     }
 
     #[test]

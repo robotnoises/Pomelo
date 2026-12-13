@@ -31,7 +31,10 @@ pub fn rescan_library(state: State<AppState>) -> Result<Vec<Track>, String> {
 #[tauri::command]
 pub fn save_track_tags(state: State<AppState>, update: TrackUpdate) -> Result<Track, String> {
     let db = state.db.lock().map_err(|_| "Database lock failed")?;
-    library::update_and_organize(&db, update)
+    let track_id = update.id;
+    let track = library::update_and_organize(&db, update)?;
+    crate::db::clear_musicbrainz_match(&db, track_id)?;
+    Ok(track)
 }
 #[tauri::command]
 pub fn import_local_files(
@@ -76,9 +79,10 @@ pub async fn find_music_cleanup_suggestions(
 
     tauri::async_runtime::spawn_blocking(move || {
         let result = (|| {
-            let (targets, library) = {
+            let (targets, library, musicbrainz_matches) = {
                 let db = database.lock().map_err(|_| "Database lock failed")?;
                 let library = crate::db::list(&db)?;
+                let musicbrainz_matches = crate::db::list_musicbrainz_matches(&db)?;
                 let by_id = library
                     .iter()
                     .cloned()
@@ -94,13 +98,14 @@ pub async fn find_music_cleanup_suggestions(
                     })
                     .collect::<Result<Vec<_>, _>>()?;
 
-                (targets, library)
+                (targets, library, musicbrainz_matches)
             };
 
             cleanup::find_suggestions(
                 &musicbrainz,
                 targets,
                 &library,
+                &musicbrainz_matches,
                 &cancelled,
                 hints.unwrap_or_default(),
             )

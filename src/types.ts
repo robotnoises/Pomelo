@@ -67,6 +67,9 @@ export type MusicCleanupTrackSuggestion = {
     trackId: number
     expectedUpdatedAt: number
     recordingId: string
+    releaseTrackId: string
+    releaseId: string
+    releaseGroupId: string
     before: SuggestedMetadata
     suggested: SuggestedMetadata
     score: number
@@ -117,6 +120,10 @@ export type MusicCleanupPlan = {
 export type MusicCleanupTrackChange = SuggestedMetadata & {
     trackId: number
     expectedUpdatedAt: number
+    recordingId?: string
+    releaseTrackId?: string
+    releaseId?: string
+    releaseGroupId?: string
 }
 
 export type MusicCleanupArtworkChange = {

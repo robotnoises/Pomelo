@@ -308,6 +308,8 @@ pub struct Medium {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct ReleaseTrack {
+    #[serde(default)]
+    pub id: String,
     pub number: String,
     pub title: String,
     pub length: Option<u64>,
@@ -355,6 +357,8 @@ pub struct ReleaseMedium {
 
 #[derive(Debug, Deserialize)]
 pub struct DetailTrack {
+    #[serde(default)]
+    pub id: String,
     pub position: u32,
     pub title: String,
     pub length: Option<u64>,

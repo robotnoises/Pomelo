@@ -26,6 +26,7 @@ import type {
     LibraryFilter,
     MusicCleanupHints,
     MusicCleanupPlan,
+    MusicCleanupTrackChange,
     Track,
     TrackUpdate,
     UrlIngestRequest,
@@ -699,14 +700,21 @@ export default function App({ api }: Props) {
                     (track) => !excludedCleanupTrackIds.has(track.trackId),
                 ),
         )
-        const changes = accepted.flatMap((suggestion) =>
-            suggestion.tracks
-                .filter((track) => !excludedCleanupTrackIds.has(track.trackId))
-                .map((track) => ({
-                    trackId: track.trackId,
-                    expectedUpdatedAt: track.expectedUpdatedAt,
-                    ...track.suggested,
-                })),
+        const changes: MusicCleanupTrackChange[] = accepted.flatMap(
+            (suggestion) =>
+                suggestion.tracks
+                    .filter(
+                        (track) => !excludedCleanupTrackIds.has(track.trackId),
+                    )
+                    .map((track) => ({
+                        trackId: track.trackId,
+                        expectedUpdatedAt: track.expectedUpdatedAt,
+                        recordingId: track.recordingId,
+                        releaseTrackId: track.releaseTrackId,
+                        releaseId: track.releaseId,
+                        releaseGroupId: track.releaseGroupId,
+                        ...track.suggested,
+                    })),
         )
 
         if (bulkCleanupEdit) {
