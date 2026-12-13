@@ -46,6 +46,12 @@ export type CleanupSuggestion = {
     artworkUrl?: string | null
     libraryMatchCount: number
     confidence: "Strong match" | "Likely match"
+    alternatives?: Array<{
+        releaseId: string
+        release: string
+        matchedTrackCount: number
+        averageScore: number
+    }>
     tracks: Array<{
         id: number
         beforeTitle: string
@@ -312,6 +318,9 @@ type SuggestionProps = {
     onAccept: () => void
     onSkip: () => void
     onReview: () => void
+    excludedTrackIds?: Set<number>
+    onToggleTrack?: (trackId: number) => void
+    onChooseRelease?: (releaseId: string) => void
 }
 
 export function SuggestionReviewDialog({
@@ -326,6 +335,9 @@ export function SuggestionReviewDialog({
     onAccept,
     onSkip,
     onReview,
+    excludedTrackIds = new Set(),
+    onToggleTrack,
+    onChooseRelease,
 }: SuggestionProps) {
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
@@ -384,8 +396,43 @@ export function SuggestionReviewDialog({
                             </div>
                         </div>
                     </div>
+                    {suggestion.alternatives &&
+                        suggestion.alternatives.length > 0 && (
+                            <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/35 p-4">
+                                <span className="text-xs font-medium text-slate-300">
+                                    Other editions
+                                </span>
+                                <div className="mt-2 flex flex-wrap gap-2">
+                                    {suggestion.alternatives.map(
+                                        (alternative) => (
+                                            <button
+                                                key={alternative.releaseId}
+                                                type="button"
+                                                className="rounded-md border border-slate-700 px-2.5 py-1.5 text-left text-xs text-slate-400 hover:border-slate-600 hover:text-slate-200"
+                                                onClick={() =>
+                                                    onChooseRelease?.(
+                                                        alternative.releaseId,
+                                                    )
+                                                }
+                                            >
+                                                {alternative.release}
+                                                {alternative.matchedTrackCount >
+                                                    0 && (
+                                                    <span className="ml-1.5 text-slate-600">
+                                                        {
+                                                            alternative.matchedTrackCount
+                                                        }{" "}
+                                                        matched
+                                                    </span>
+                                                )}
+                                            </button>
+                                        ),
+                                    )}
+                                </div>
+                            </div>
+                        )}
                     <div className="mt-6 overflow-hidden rounded-xl border border-slate-800">
-                        <div className="grid grid-cols-[42px_minmax(0,1fr)_minmax(0,1fr)] border-b border-slate-800 bg-slate-950/50 px-3 py-2 text-[11px] font-medium text-slate-500">
+                        <div className="grid grid-cols-[64px_minmax(0,1fr)_minmax(0,1fr)] border-b border-slate-800 bg-slate-950/50 px-3 py-2 text-[11px] font-medium text-slate-500">
                             <span>#</span>
                             <span>Current</span>
                             <span>Suggested</span>
@@ -394,9 +441,18 @@ export function SuggestionReviewDialog({
                             {suggestion.tracks.map((track) => (
                                 <div
                                     key={track.id}
-                                    className="grid grid-cols-[42px_minmax(0,1fr)_minmax(0,1fr)] items-center border-b border-slate-800/70 px-3 py-3 text-[13px] last:border-0"
+                                    className="grid grid-cols-[64px_minmax(0,1fr)_minmax(0,1fr)] items-center border-b border-slate-800/70 px-3 py-3 text-[13px] last:border-0"
                                 >
-                                    <span className="font-mono text-slate-500">
+                                    <span className="flex items-center gap-2 font-mono text-slate-500">
+                                        <Checkbox
+                                            aria-label={`Include ${track.title}`}
+                                            checked={
+                                                !excludedTrackIds.has(track.id)
+                                            }
+                                            onCheckedChange={() =>
+                                                onToggleTrack?.(track.id)
+                                            }
+                                        />
                                         {track.trackNumber === null
                                             ? "—"
                                             : String(

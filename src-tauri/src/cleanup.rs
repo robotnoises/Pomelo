@@ -1,7 +1,7 @@
 use crate::{
     db::{self, Track, TrackUpdate},
     library,
-    musicbrainz::{ArtistCredit, MusicBrainzClient, Recording, Release},
+    musicbrainz::{ArtistCredit, MusicBrainzClient, Recording, Release, ReleaseSearchResult},
 };
 use regex::Regex;
 use rusqlite::Connection;
@@ -39,7 +39,17 @@ pub struct AlbumSuggestion {
     pub artwork_url: Option<String>,
     pub library_match_count: usize,
     pub confidence: MatchConfidence,
+    pub alternatives: Vec<AlbumReleaseAlternative>,
     pub tracks: Vec<TrackSuggestion>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AlbumReleaseAlternative {
+    pub release_id: String,
+    pub release: String,
+    pub matched_track_count: usize,
+    pub average_score: f64,
 }
 
 #[derive(Debug, Serialize)]
@@ -157,6 +167,14 @@ struct AlbumIdentity {
     track_count: usize,
 }
 
+struct AlbumCandidatePlan {
+    search_result: ReleaseSearchResult,
+    plan: CleanupPlan,
+    matched_track_count: usize,
+    average_score: f64,
+    library_match_count: usize,
+}
+
 struct SuggestionGroup {
     release_group_id: String,
     album: String,
@@ -199,8 +217,32 @@ pub fn find_suggestions(
                 Ok(url) => group.artwork_url = url,
                 Err(error) => plan.warnings.push(error),
             }
+            if !hints.album.trim().is_empty() && !hints.album_artist.trim().is_empty() {
+                match client.search_releases(&hints.album, &hints.album_artist) {
+                    Ok(releases) => {
+                        group.alternatives = releases
+                            .into_iter()
+                            .filter(|release| release.id != group.release_id)
+                            .take(3)
+                            .map(|release| AlbumReleaseAlternative {
+                                release_id: release.id,
+                                release: release_label(
+                                    release.date.as_deref(),
+                                    release.country.as_deref(),
+                                ),
+                                matched_track_count: 0,
+                                average_score: rounded_score(release.score as f64 / 100.0),
+                            })
+                            .collect();
+                    }
+                    Err(error) => plan.warnings.push(error),
+                }
+            }
         }
         return Ok(plan);
+    }
+    if !hints.album.trim().is_empty() && !hints.album_artist.trim().is_empty() {
+        return find_hinted_album_suggestions(client, &targets, &index, cancelled, &hints);
     }
     let mut candidate_sets = Vec::new();
     let mut unmatched = Vec::new();
@@ -336,6 +378,7 @@ pub fn find_suggestions(
                     MatchConfidence::Likely
                 },
                 release_id,
+                alternatives: vec![],
                 tracks: group.tracks,
             })
         })
@@ -346,6 +389,103 @@ pub fn find_suggestions(
         unmatched,
         warnings,
     })
+}
+
+fn find_hinted_album_suggestions(
+    client: &MusicBrainzClient,
+    targets: &[Track],
+    index: &LibraryIndex,
+    cancelled: &AtomicBool,
+    hints: &MatchingHints,
+) -> Result<CleanupPlan, String> {
+    let releases = client.search_releases(&hints.album, &hints.album_artist)?;
+    let mut candidates = Vec::new();
+    let mut warnings = Vec::new();
+
+    for search_result in releases {
+        if cancelled.load(Ordering::Relaxed) {
+            return Err("Matching cancelled".into());
+        }
+
+        match client.release(&search_result.id) {
+            Ok(release) => {
+                let plan = match_release(release, targets, index, hints);
+                let Some(suggestion) = plan.suggestions.first() else {
+                    continue;
+                };
+                let matched_track_count = suggestion.tracks.len();
+                let average_score = suggestion
+                    .tracks
+                    .iter()
+                    .map(|track| track.score)
+                    .sum::<f64>()
+                    / matched_track_count as f64;
+
+                candidates.push(AlbumCandidatePlan {
+                    library_match_count: suggestion.library_match_count,
+                    search_result,
+                    plan,
+                    matched_track_count,
+                    average_score,
+                });
+            }
+            Err(error) => warnings.push(format!(
+                "Could not inspect MusicBrainz release {}: {error}",
+                search_result.id
+            )),
+        }
+    }
+
+    candidates.sort_by(|left, right| {
+        right
+            .matched_track_count
+            .cmp(&left.matched_track_count)
+            .then_with(|| right.library_match_count.cmp(&left.library_match_count))
+            .then_with(|| {
+                let right_official = right.search_result.status.as_deref() == Some("Official");
+                let left_official = left.search_result.status.as_deref() == Some("Official");
+                right_official.cmp(&left_official)
+            })
+            .then_with(|| right.average_score.total_cmp(&left.average_score))
+            .then_with(|| right.search_result.score.cmp(&left.search_result.score))
+    });
+
+    if candidates.is_empty() {
+        return Ok(CleanupPlan {
+            suggestions: vec![],
+            unmatched: targets
+                .iter()
+                .map(|track| unmatched_track(track, "No matching MusicBrainz release found"))
+                .collect(),
+            warnings,
+        });
+    }
+
+    let mut best = candidates.remove(0);
+    let alternatives = candidates
+        .into_iter()
+        .take(3)
+        .filter_map(|candidate| {
+            let suggestion = candidate.plan.suggestions.into_iter().next()?;
+            Some(AlbumReleaseAlternative {
+                release_id: suggestion.release_id,
+                release: suggestion.release,
+                matched_track_count: candidate.matched_track_count,
+                average_score: rounded_score(candidate.average_score),
+            })
+        })
+        .collect();
+
+    best.plan.warnings.extend(warnings);
+    if let Some(suggestion) = best.plan.suggestions.first_mut() {
+        suggestion.alternatives = alternatives;
+        match client.cover_art_url(&suggestion.release_id) {
+            Ok(url) => suggestion.artwork_url = url,
+            Err(error) => best.plan.warnings.push(error),
+        }
+    }
+
+    Ok(best.plan)
 }
 
 fn match_release(
@@ -422,21 +562,24 @@ fn match_release(
             ));
         }
         scores.sort_by(|a, b| b.1.total_cmp(&a.1));
-        if let Some(&(position, score)) = scores.first() {
-            if scores.get(1).is_none_or(|second| score - second.1 >= 0.04) {
-                proposals.push((local_index, position, score));
-            }
-        }
+        proposals.extend(
+            scores
+                .into_iter()
+                .map(|(position, score)| (local_index, position, score)),
+        );
     }
-    // A release slot cannot identify two local files. Resolve strongest evidence first.
+    // Assign the strongest track-to-slot edges first while keeping both sides unique.
     proposals.sort_by(|a, b| b.2.total_cmp(&a.2).then_with(|| a.0.cmp(&b.0)));
     let mut used_positions = HashSet::new();
+    let mut used_local_indices = HashSet::new();
     let mut matched_ids = HashSet::new();
     let mut tracks = Vec::new();
     for (local_index, position, score) in proposals {
-        if !used_positions.insert(position) {
+        if used_local_indices.contains(&local_index) || used_positions.contains(&position) {
             continue;
         }
+        used_local_indices.insert(local_index);
+        used_positions.insert(position);
         let track = &targets[local_index];
         let entry = listing[position];
         matched_ids.insert(track.id);
@@ -490,6 +633,7 @@ fn match_release(
             } else {
                 MatchConfidence::Likely
             },
+            alternatives: vec![],
             tracks,
         });
     }
@@ -1083,6 +1227,7 @@ fn is_reliable_artist(value: &str) -> bool {
         && !normalized.contains("vevo")
         && !normalized.ends_with("- topic")
         && normalized != "unknown artist"
+        && normalized != "music"
 }
 
 fn split_credit(value: &str) -> Option<(String, String)> {
@@ -1170,6 +1315,12 @@ mod tests {
         assert_eq!(plan.suggestions[0].tracks.len(), 2);
         assert_eq!(plan.suggestions[0].tracks[1].suggested.track_num, Some(3));
         assert_eq!(plan.unmatched.len(), 2);
+    }
+
+    #[test]
+    fn generic_music_artist_does_not_block_album_repair() {
+        assert!(!is_reliable_artist("Music"));
+        assert!(is_reliable_artist("Foo Fighters"));
     }
 
     #[test]

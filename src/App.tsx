@@ -102,10 +102,16 @@ export default function App({ api }: Props) {
     const [cleanupPlan, setCleanupPlan] = useState<MusicCleanupPlan | null>(
         null,
     )
+    const [cleanupHints, setCleanupHints] = useState<MusicCleanupHints | null>(
+        null,
+    )
     const [cleanupIndex, setCleanupIndex] = useState(0)
     const [cleanupDecisions, setCleanupDecisions] = useState<
         Record<string, "accepted" | "skipped">
     >({})
+    const [excludedCleanupTrackIds, setExcludedCleanupTrackIds] = useState(
+        new Set<number>(),
+    )
     const [bulkCleanupEdit, setBulkCleanupEdit] =
         useState<BulkCleanupEdit | null>(null)
     const [applyingCleanup, setApplyingCleanup] = useState(false)
@@ -605,10 +611,12 @@ export default function App({ api }: Props) {
         }
         setCleanupStep("closed")
         setCleanupPlan(null)
+        setCleanupHints(null)
         setCleanupScope([])
         setCleanupScopeLabel("")
         setCleanupIndex(0)
         setCleanupDecisions({})
+        setExcludedCleanupTrackIds(new Set())
         setBulkCleanupEdit(null)
         setApplyingCleanup(false)
     }
@@ -621,8 +629,10 @@ export default function App({ api }: Props) {
         setCleanupScope(structuredClone(scope))
         setCleanupScopeLabel(`Selected from ${trackListLabel}`)
         setCleanupPlan(null)
+        setCleanupHints(null)
         setCleanupIndex(0)
         setCleanupDecisions({})
+        setExcludedCleanupTrackIds(new Set())
         setBulkCleanupEdit(null)
         setCleanupStep("confirm")
     }
@@ -632,6 +642,10 @@ export default function App({ api }: Props) {
         const jobId = crypto.randomUUID()
         cleanupRequest.current = requestId
         cleanupJobId.current = jobId
+        setCleanupHints(hints)
+        setCleanupDecisions({})
+        setExcludedCleanupTrackIds(new Set())
+        setBulkCleanupEdit(null)
         setCleanupStep("matching")
 
         try {
@@ -680,14 +694,19 @@ export default function App({ api }: Props) {
 
         const accepted = cleanupPlan.suggestions.filter(
             (suggestion) =>
-                cleanupDecisions[suggestion.releaseId] === "accepted",
+                cleanupDecisions[suggestion.releaseId] === "accepted" &&
+                suggestion.tracks.some(
+                    (track) => !excludedCleanupTrackIds.has(track.trackId),
+                ),
         )
         const changes = accepted.flatMap((suggestion) =>
-            suggestion.tracks.map((track) => ({
-                trackId: track.trackId,
-                expectedUpdatedAt: track.expectedUpdatedAt,
-                ...track.suggested,
-            })),
+            suggestion.tracks
+                .filter((track) => !excludedCleanupTrackIds.has(track.trackId))
+                .map((track) => ({
+                    trackId: track.trackId,
+                    expectedUpdatedAt: track.expectedUpdatedAt,
+                    ...track.suggested,
+                })),
         )
 
         if (bulkCleanupEdit) {
@@ -714,7 +733,9 @@ export default function App({ api }: Props) {
         >()
 
         for (const suggestion of accepted) {
-            const trackId = suggestion.tracks[0]?.trackId
+            const trackId = suggestion.tracks.find(
+                (track) => !excludedCleanupTrackIds.has(track.trackId),
+            )?.trackId
 
             if (suggestion.artworkUrl && trackId) {
                 const key = `${suggestion.albumArtist}\u0000${suggestion.album}`
@@ -778,6 +799,7 @@ export default function App({ api }: Props) {
                   activeCleanupSuggestion.confidence === "strong"
                       ? "Strong match"
                       : "Likely match",
+              alternatives: activeCleanupSuggestion.alternatives,
               tracks: activeCleanupSuggestion.tracks.map((track) => ({
                   id: track.trackId,
                   beforeTitle: track.before.title,
@@ -790,12 +812,17 @@ export default function App({ api }: Props) {
     const acceptedCleanupSuggestions = cleanupPlan
         ? cleanupPlan.suggestions.filter(
               (suggestion) =>
-                  cleanupDecisions[suggestion.releaseId] === "accepted",
+                  cleanupDecisions[suggestion.releaseId] === "accepted" &&
+                  suggestion.tracks.some(
+                      (track) => !excludedCleanupTrackIds.has(track.trackId),
+                  ),
           )
         : []
     const acceptedCleanupTrackIds = new Set([
         ...acceptedCleanupSuggestions.flatMap((suggestion) =>
-            suggestion.tracks.map((track) => track.trackId),
+            suggestion.tracks
+                .filter((track) => !excludedCleanupTrackIds.has(track.trackId))
+                .map((track) => track.trackId),
         ),
         ...(bulkCleanupEdit?.trackIds ?? []),
     ])
@@ -986,6 +1013,25 @@ export default function App({ api }: Props) {
                         }))
                     }
                     onReview={() => setCleanupStep("final")}
+                    excludedTrackIds={excludedCleanupTrackIds}
+                    onToggleTrack={(trackId) =>
+                        setExcludedCleanupTrackIds((excluded) => {
+                            const next = new Set(excluded)
+
+                            if (next.has(trackId)) next.delete(trackId)
+                            else next.add(trackId)
+
+                            return next
+                        })
+                    }
+                    onChooseRelease={(releaseId) => {
+                        if (!cleanupHints) return
+
+                        void findCleanupSuggestions({
+                            ...cleanupHints,
+                            releaseUrl: releaseId,
+                        })
+                    }}
                 />
             )}
             {cleanupPlan &&

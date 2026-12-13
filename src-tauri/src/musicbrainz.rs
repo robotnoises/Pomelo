@@ -50,6 +50,26 @@ impl MusicBrainzClient {
         ))
     }
 
+    pub fn search_releases(
+        &self,
+        album: &str,
+        album_artist: &str,
+    ) -> Result<Vec<ReleaseSearchResult>, String> {
+        let query = format!(
+            "release:\"{}\" AND artist:\"{}\"",
+            lucene_phrase(album),
+            lucene_phrase(album_artist)
+        );
+        let url = reqwest::Url::parse_with_params(
+            &format!("{API_ROOT}/release/"),
+            [("query", query.as_str()), ("fmt", "json"), ("limit", "6")],
+        )
+        .map_err(|error| error.to_string())?;
+        let response: ReleaseSearchResponse = self.get_json(url.as_str())?;
+
+        Ok(response.releases)
+    }
+
     pub fn search_recordings(&self, query: &str) -> Result<Vec<Recording>, String> {
         let url = reqwest::Url::parse_with_params(
             &format!("{API_ROOT}/recording/"),
@@ -215,6 +235,22 @@ impl MusicBrainzClient {
 }
 
 #[derive(Debug, Deserialize)]
+struct ReleaseSearchResponse {
+    #[serde(default)]
+    releases: Vec<ReleaseSearchResult>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct ReleaseSearchResult {
+    pub id: String,
+    #[serde(default)]
+    pub score: u32,
+    pub status: Option<String>,
+    pub date: Option<String>,
+    pub country: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 struct RecordingSearchResponse {
     #[serde(default)]
     recordings: Vec<Recording>,
@@ -354,6 +390,10 @@ pub fn release_id(input: &str) -> Result<String, String> {
         return Err("Enter a MusicBrainz release URL or release ID".into());
     }
     Ok(id.to_lowercase())
+}
+
+fn lucene_phrase(value: &str) -> String {
+    value.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
 fn secure_url(url: &str) -> String {

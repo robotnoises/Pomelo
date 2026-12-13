@@ -41,6 +41,14 @@ const suggestions: CleanupSuggestion[] = [
         artworkUrl: cover("In Rainbows", "#151515", "#e7e2d8"),
         libraryMatchCount: 4,
         confidence: "Strong match",
+        alternatives: [
+            {
+                releaseId: "alternate-release",
+                release: "2007 · US · 10 of 10 selected tracks matched",
+                matchedTrackCount: 10,
+                averageScore: 0.97,
+            },
+        ],
         tracks: [
             {
                 id: 101,

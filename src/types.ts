@@ -73,6 +73,13 @@ export type MusicCleanupTrackSuggestion = {
     alternatives: ReleaseAlternative[]
 }
 
+export type MusicCleanupAlbumReleaseAlternative = {
+    releaseId: string
+    release: string
+    matchedTrackCount: number
+    averageScore: number
+}
+
 export type MusicCleanupAlbumSuggestion = {
     releaseId: string
     releaseGroupId: string
@@ -83,6 +90,7 @@ export type MusicCleanupAlbumSuggestion = {
     artworkUrl: string | null
     libraryMatchCount: number
     confidence: "strong" | "likely"
+    alternatives: MusicCleanupAlbumReleaseAlternative[]
     tracks: MusicCleanupTrackSuggestion[]
 }
 
