@@ -846,18 +846,13 @@ fn match_release(
         let identities = source_identities(track, index);
         let mut scores = Vec::new();
         for (position, entry) in listing.iter().enumerate() {
-            let credits = if entry.artist_credit.is_empty() {
-                &entry.recording.artist_credit
-            } else {
-                &entry.artist_credit
-            };
-            let artist = artist_credit(credits);
-            if is_reliable_artist(&track.artist) && similarity(&track.artist, &artist) < 0.85 {
-                continue;
-            }
             let title_score = identities
                 .iter()
-                .map(|identity| similarity(&identity.title, &entry.title))
+                .map(|identity| title_similarity(&identity.title, &entry.title))
+                .chain(std::iter::once(title_similarity(
+                    &track.title,
+                    &entry.title,
+                )))
                 .fold(0.0, f64::max);
             let source = normalize(&track.title);
             let destination = normalize(&entry.title);
@@ -1285,18 +1280,16 @@ fn candidate_score(
     library_match_count: usize,
     known_release_count: usize,
 ) -> f64 {
-    let identity_score = identities
+    let title_score = identities
         .iter()
-        .map(|identity| {
-            let title_score = similarity(&identity.title, title);
-            let artist_score = if identity.artist.is_empty() {
-                0.55
-            } else {
-                similarity(&identity.artist, artist)
-            };
-            title_score * 0.68 + artist_score * 0.32
-        })
+        .map(|identity| title_similarity(&identity.title, title))
+        .chain(std::iter::once(title_similarity(&track.title, title)))
         .fold(0.0, f64::max);
+    let artist_score = identities
+        .iter()
+        .filter(|identity| !identity.artist.is_empty())
+        .map(|identity| similarity(&identity.artist, artist))
+        .fold(0.55, f64::max);
     let musicbrainz_score = (recording.score.min(100) as f64) / 100.0;
     let duration_score = duration_similarity(track.duration_secs, duration_ms);
     let release_score = release_quality(release, identities);
@@ -1310,10 +1303,11 @@ fn candidate_score(
     let library_bonus = (library_match_count.min(8) as f64) * 0.0125;
     let known_release_bonus = (known_release_count.min(6) as f64) * 0.02;
 
-    (musicbrainz_score * 0.24
-        + identity_score * 0.42
-        + duration_score * 0.18
-        + release_score * 0.16
+    (title_score * 0.55
+        + duration_score * 0.20
+        + musicbrainz_score * 0.12
+        + release_score * 0.08
+        + artist_score * 0.05
         + current_album_bonus
         + library_bonus
         + known_release_bonus)
@@ -1672,6 +1666,32 @@ fn similarity(left: &str, right: &str) -> f64 {
     jaro_winkler(&left, &right)
 }
 
+fn title_similarity(source: &str, candidate: &str) -> f64 {
+    let source = normalize(source);
+    let candidate = normalize(candidate);
+
+    if source.is_empty() || candidate.is_empty() {
+        return 0.0;
+    }
+    if source == candidate {
+        return 1.0;
+    }
+
+    let candidate_is_substantial = candidate.len() >= 4 || candidate.contains(' ');
+    let source_is_substantial = source.len() >= 4 || source.contains(' ');
+    let padded_source = format!(" {source} ");
+    let padded_candidate = format!(" {candidate} ");
+
+    if candidate_is_substantial && padded_source.contains(&padded_candidate) {
+        return 0.99;
+    }
+    if source_is_substantial && padded_candidate.contains(&padded_source) {
+        return 0.97;
+    }
+
+    jaro_winkler(&source, &candidate)
+}
+
 fn normalize(value: &str) -> String {
     value
         .to_lowercase()
@@ -1829,6 +1849,106 @@ mod tests {
         assert_eq!(plan.suggestions[0].tracks[1].suggested.title, "My Hero");
         assert_eq!(plan.suggestions[0].tracks[2].suggested.track_num, Some(3));
         assert_eq!(plan.unmatched.len(), 1);
+    }
+
+    #[test]
+    fn explicit_release_matches_vulfpeck_youtube_downloads() {
+        let titles = [
+            ("The Sweet Science", 116_u64),
+            ("Animal Spirits", 191),
+            ("Dean Town", 213),
+            ("Conscious Club", 200),
+            ("El Chepe", 288),
+            ("1 for 1, DiMaggio", 189),
+            ("Daddy, He Got a Tesla", 205),
+            ("Margery, My First Car", 232),
+            ("Aunt Leslie", 229),
+            ("Cory Wong", 247),
+        ];
+        let release_tracks = titles
+            .iter()
+            .enumerate()
+            .map(|(index, (title, duration))| {
+                serde_json::json!({
+                    "id": format!("track-{index}"),
+                    "position": index + 1,
+                    "title": title,
+                    "length": duration * 1000,
+                    "artist-credit": [{"name": "Vulfpeck"}],
+                    "recording": {
+                        "id": format!("recording-{index}"),
+                        "title": title,
+                        "length": duration * 1000,
+                        "artist-credit": [{"name": "Vulfpeck"}]
+                    }
+                })
+            })
+            .collect::<Vec<_>>();
+        let release = serde_json::from_value(serde_json::json!({
+            "id": "07313545-0ce4-446a-8513-e457bed2486f",
+            "title": "The Beautiful Game",
+            "artist-credit": [{"name": "Vulfpeck"}],
+            "release-group": {"id": "517f94e6-45cd-4a7e-ab4a-07583afcf76c"},
+            "media": [{"position": 1, "tracks": release_tracks}]
+        }))
+        .unwrap();
+        let targets = titles
+            .iter()
+            .enumerate()
+            .map(|(index, (title, duration))| Track {
+                id: index as i64 + 1,
+                title: if *title == "Conscious Club" {
+                    title.to_string()
+                } else {
+                    format!("VULFPECK /// {title}")
+                },
+                artist: if *title == "Conscious Club" {
+                    "Vulfpeck, Laura Mace, Jack Stratton".into()
+                } else {
+                    "Vulf".into()
+                },
+                album_artist: String::new(),
+                album: "Unsorted Tracks".into(),
+                track_num: None,
+                duration_secs: *duration,
+                file_path: String::new(),
+                format: "MP3".into(),
+                tags: vec![],
+                updated_at: 0,
+                cover_data_url: None,
+            })
+            .collect::<Vec<_>>();
+        let index = LibraryIndex::new(&targets, &[]);
+        let plan = match_release(
+            release,
+            &targets,
+            &index,
+            &MatchingHints {
+                release_url: "07313545-0ce4-446a-8513-e457bed2486f".into(),
+                ..MatchingHints::default()
+            },
+        );
+
+        assert_eq!(plan.suggestions.len(), 1);
+        assert_eq!(plan.suggestions[0].tracks.len(), 10);
+        assert!(plan.unmatched.is_empty());
+    }
+
+    #[test]
+    fn noisy_titles_match_contained_musicbrainz_titles() {
+        assert!(
+            title_similarity(
+                "VULFPECK /// Animal Spirits (Official Audio) [HD]",
+                "Animal Spirits"
+            ) >= 0.98
+        );
+        assert!(
+            title_similarity(
+                "Upload 2016 - 1 for 1, DiMaggio | fan channel",
+                "1 for 1, DiMaggio"
+            ) >= 0.98
+        );
+        assert!(title_similarity("Dean Town", "Disco Ulysses") < 0.7);
     }
 
     #[test]
