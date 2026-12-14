@@ -134,4 +134,4 @@ export const sampleTracks: Track[] = [
         tags: ["youtube"],
         updatedAt: now - 1200,
     },
-]
+].map((track) => ({ ...track, importedAt: track.updatedAt }))

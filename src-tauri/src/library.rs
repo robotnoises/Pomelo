@@ -112,9 +112,14 @@ pub fn inspect(path: &Path) -> Result<Track, String> {
     };
     let mut track_num = None;
     let mut duration_secs = 0;
+    let mut bitrate_kbps = None;
 
     if let Ok(tagged) = Probe::open(path).and_then(|probe| probe.read()) {
         duration_secs = tagged.properties().duration().as_secs();
+        bitrate_kbps = tagged
+            .properties()
+            .audio_bitrate()
+            .filter(|bitrate| *bitrate > 0);
         if let Some(tag) = tagged.primary_tag().or_else(|| tagged.first_tag()) {
             title = tag
                 .title()
@@ -156,8 +161,11 @@ pub fn inspect(path: &Path) -> Result<Track, String> {
         album,
         track_num,
         duration_secs,
-        format: extension.to_uppercase(),
+        format: bitrate_kbps
+            .map(|bitrate| format!("{} {bitrate}k", extension.to_uppercase()))
+            .unwrap_or_else(|| extension.to_uppercase()),
         tags: vec![],
+        imported_at: updated_at,
         updated_at,
         cover_data_url: None,
     })

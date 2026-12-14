@@ -261,7 +261,7 @@ export default function App({ api }: Props) {
                 .filter((track) => {
                     if (
                         filter.type === "recent" &&
-                        Date.now() / 1000 - track.updatedAt >= 86400 * 7
+                        Date.now() / 1000 - track.importedAt >= 86400 * 7
                     )
                         return false
 
@@ -298,7 +298,7 @@ export default function App({ api }: Props) {
                 })
                 .sort((a, b) => {
                     if (filter.type === "recent")
-                        return b.updatedAt - a.updatedAt
+                        return b.importedAt - a.importedAt
 
                     const artistOrder = a.albumArtist.localeCompare(
                         b.albumArtist,

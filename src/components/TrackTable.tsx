@@ -399,7 +399,7 @@ export function TrackTable({
                                     </TableCell>
                                     <TableCell>
                                         <span className="font-mono text-xs text-slate-500">
-                                            {track.format}
+                                            {track.format.split(/\s+/, 1)[0]}
                                         </span>
                                     </TableCell>
                                     <TableCell className="text-right font-mono text-xs text-slate-500">

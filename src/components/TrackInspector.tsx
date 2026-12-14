@@ -68,7 +68,9 @@ export function TrackInspector({
 
     const update = (key: keyof Track, value: unknown) =>
         setDraft({ ...draft, [key]: value })
-    const preview = `~/Music/Pomelo/${safe(draft.albumArtist)}/${safe(draft.album)}/${draft.trackNum ? `${String(draft.trackNum).padStart(2, "0")} - ` : ""}${safe(draft.title)}.${track.format.split(" ")[0].toLowerCase()}`
+    const [audioFormat, bitrate] = track.format.split(/\s+/, 2)
+    const bitrateLabel = bitrate ? `${bitrate.replace(/k$/i, "")} kbps` : "—"
+    const preview = `~/Music/Pomelo/${safe(draft.albumArtist)}/${safe(draft.album)}/${draft.trackNum ? `${String(draft.trackNum).padStart(2, "0")} - ` : ""}${safe(draft.title)}.${audioFormat.toLowerCase()}`
 
     return (
         <aside className="mac-inspector flex w-[clamp(280px,22vw,320px)] shrink-0 flex-col overflow-hidden border-l border-slate-800">
@@ -107,26 +109,24 @@ export function TrackInspector({
                                     label="Album artist"
                                     value={track.albumArtist}
                                 />
-                                <div className="flex min-h-11 items-center justify-between gap-3 px-3.5">
-                                    <span className="text-slate-500">
-                                        Track
-                                    </span>
-                                    <div className="flex items-center gap-2">
-                                        <span className="font-mono text-xs text-slate-300">
-                                            {track.trackNum
-                                                ? String(
-                                                      track.trackNum,
-                                                  ).padStart(2, "0")
-                                                : "—"}
-                                        </span>
-                                        <span className="text-slate-600">
-                                            •
-                                        </span>
-                                        <span className="font-mono text-xs text-slate-400">
-                                            {track.format}
-                                        </span>
-                                    </div>
-                                </div>
+                                <Meta
+                                    label="Track"
+                                    value={
+                                        track.trackNum
+                                            ? String(track.trackNum).padStart(
+                                                  2,
+                                                  "0",
+                                              )
+                                            : "—"
+                                    }
+                                    mono
+                                />
+                                <Meta label="Format" value={audioFormat} mono />
+                                <Meta
+                                    label="Bitrate"
+                                    value={bitrateLabel}
+                                    mono
+                                />
                                 <Meta
                                     label="Duration"
                                     value={time(track.durationSecs)}

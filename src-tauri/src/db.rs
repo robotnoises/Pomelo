@@ -1,6 +1,6 @@
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
-use std::path::Path;
+use std::{path::Path, time::UNIX_EPOCH};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -15,6 +15,7 @@ pub struct Track {
     pub duration_secs: u64,
     pub format: String,
     pub tags: Vec<String>,
+    pub imported_at: i64,
     pub updated_at: i64,
     pub cover_data_url: Option<String>,
 }
@@ -59,6 +60,7 @@ pub fn init(path: &Path) -> Result<Connection, String> {
            duration_secs INTEGER NOT NULL DEFAULT 0,
            format TEXT NOT NULL,
            tags_json TEXT NOT NULL DEFAULT '[]',
+           imported_at INTEGER NOT NULL DEFAULT (unixepoch()),
            updated_at INTEGER NOT NULL DEFAULT (unixepoch())
          );
          CREATE INDEX IF NOT EXISTS idx_tracks_album_artist ON tracks(album_artist);
@@ -73,6 +75,24 @@ pub fn init(path: &Path) -> Result<Connection, String> {
          CREATE INDEX IF NOT EXISTS idx_track_musicbrainz_release ON track_musicbrainz_matches(release_id);",
     )
     .map_err(|e| e.to_string())?;
+    let has_imported_at = {
+        let mut statement = conn
+            .prepare("PRAGMA table_info(tracks)")
+            .map_err(|e| e.to_string())?;
+        let columns = statement
+            .query_map([], |row| row.get::<_, String>(1))
+            .map_err(|e| e.to_string())?;
+        let found = columns
+            .filter_map(Result::ok)
+            .any(|column| column == "imported_at");
+        found
+    };
+    if !has_imported_at {
+        conn.execute_batch("ALTER TABLE tracks ADD COLUMN imported_at INTEGER NOT NULL DEFAULT 0;")
+            .map_err(|e| e.to_string())?;
+        migrate_imported_at(&conn)?;
+    }
+
     let has_needs_review = {
         let mut statement = conn
             .prepare("PRAGMA table_info(tracks)")
@@ -94,8 +114,43 @@ pub fn init(path: &Path) -> Result<Connection, String> {
     Ok(conn)
 }
 
+fn migrate_imported_at(conn: &Connection) -> Result<(), String> {
+    let tracks = {
+        let mut statement = conn
+            .prepare("SELECT id,file_path,updated_at FROM tracks")
+            .map_err(|error| error.to_string())?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, i64>(0)?,
+                    row.get::<_, String>(1)?,
+                    row.get::<_, i64>(2)?,
+                ))
+            })
+            .map_err(|error| error.to_string())?;
+
+        rows.filter_map(Result::ok).collect::<Vec<_>>()
+    };
+
+    for (id, file_path, updated_at) in tracks {
+        let imported_at = std::fs::metadata(file_path)
+            .ok()
+            .and_then(|metadata| metadata.created().ok())
+            .and_then(|created| created.duration_since(UNIX_EPOCH).ok())
+            .map(|duration| duration.as_secs() as i64)
+            .unwrap_or(updated_at);
+        conn.execute(
+            "UPDATE tracks SET imported_at=?1 WHERE id=?2",
+            params![imported_at, id],
+        )
+        .map_err(|error| error.to_string())?;
+    }
+
+    Ok(())
+}
+
 pub fn list(conn: &Connection) -> Result<Vec<Track>, String> {
-    let mut statement = conn.prepare("SELECT id,file_path,title,artist,album_artist,album,track_num,duration_secs,format,tags_json,updated_at FROM tracks ORDER BY album_artist COLLATE NOCASE, album COLLATE NOCASE, COALESCE(track_num,9999), title COLLATE NOCASE").map_err(|e| e.to_string())?;
+    let mut statement = conn.prepare("SELECT id,file_path,title,artist,album_artist,album,track_num,duration_secs,format,tags_json,imported_at,updated_at FROM tracks ORDER BY album_artist COLLATE NOCASE, album COLLATE NOCASE, COALESCE(track_num,9999), title COLLATE NOCASE").map_err(|e| e.to_string())?;
     let rows = statement
         .query_map([], |row| {
             let tags_json: String = row.get(9)?;
@@ -110,7 +165,8 @@ pub fn list(conn: &Connection) -> Result<Vec<Track>, String> {
                 duration_secs: row.get(7)?,
                 format: row.get(8)?,
                 tags: serde_json::from_str(&tags_json).unwrap_or_default(),
-                updated_at: row.get(10)?,
+                imported_at: row.get(10)?,
+                updated_at: row.get(11)?,
                 cover_data_url: None,
             })
         })
@@ -120,7 +176,7 @@ pub fn list(conn: &Connection) -> Result<Vec<Track>, String> {
 }
 
 pub fn upsert(conn: &Connection, track: &Track) -> Result<(), String> {
-    conn.execute("INSERT INTO tracks (file_path,title,artist,album_artist,album,track_num,duration_secs,format,tags_json,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,unixepoch()) ON CONFLICT(file_path) DO UPDATE SET title=excluded.title,artist=excluded.artist,album_artist=excluded.album_artist,album=excluded.album,track_num=excluded.track_num,duration_secs=excluded.duration_secs,format=excluded.format", params![track.file_path, track.title, track.artist, track.album_artist, track.album, track.track_num, track.duration_secs, track.format, serde_json::to_string(&track.tags).unwrap_or_else(|_| "[]".into())]).map_err(|e| e.to_string())?;
+    conn.execute("INSERT INTO tracks (file_path,title,artist,album_artist,album,track_num,duration_secs,format,tags_json,imported_at,updated_at) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,unixepoch(),unixepoch()) ON CONFLICT(file_path) DO UPDATE SET title=excluded.title,artist=excluded.artist,album_artist=excluded.album_artist,album=excluded.album,track_num=excluded.track_num,duration_secs=excluded.duration_secs,format=excluded.format", params![track.file_path, track.title, track.artist, track.album_artist, track.album, track.track_num, track.duration_secs, track.format, serde_json::to_string(&track.tags).unwrap_or_else(|_| "[]".into())]).map_err(|e| e.to_string())?;
     Ok(())
 }
 
@@ -230,6 +286,81 @@ mod tests {
     use super::*;
 
     #[test]
+    fn migrates_legacy_tracks_with_an_imported_timestamp() {
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("legacy.sqlite3");
+        let legacy = Connection::open(&database).unwrap();
+        legacy
+            .execute_batch(
+                "CREATE TABLE tracks (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    file_path TEXT NOT NULL UNIQUE,
+                    title TEXT NOT NULL,
+                    artist TEXT NOT NULL,
+                    album_artist TEXT NOT NULL,
+                    album TEXT NOT NULL,
+                    track_num INTEGER,
+                    duration_secs INTEGER NOT NULL DEFAULT 0,
+                    format TEXT NOT NULL,
+                    tags_json TEXT NOT NULL DEFAULT '[]',
+                    updated_at INTEGER NOT NULL DEFAULT 42
+                );
+                INSERT INTO tracks (
+                    file_path,title,artist,album_artist,album,format,updated_at
+                ) VALUES (
+                    '/missing/legacy.mp3','Legacy','Artist','Artist','Album','MP3',42
+                );",
+            )
+            .unwrap();
+        drop(legacy);
+
+        let connection = init(&database).unwrap();
+        let migrated = list(&connection).unwrap();
+
+        assert_eq!(migrated[0].imported_at, 42);
+    }
+
+    #[test]
+    fn metadata_updates_preserve_imported_at() {
+        let directory = tempfile::tempdir().unwrap();
+        let connection = init(&directory.path().join("library.sqlite3")).unwrap();
+        let mut track = Track {
+            id: 0,
+            file_path: directory
+                .path()
+                .join("track.mp3")
+                .to_string_lossy()
+                .into_owned(),
+            title: "Everlong".into(),
+            artist: "Foo Fighters".into(),
+            album_artist: "Foo Fighters".into(),
+            album: "The Colour and the Shape".into(),
+            track_num: Some(11),
+            duration_secs: 250,
+            format: "MP3".into(),
+            tags: vec![],
+            imported_at: 0,
+            updated_at: 0,
+            cover_data_url: None,
+        };
+        upsert(&connection, &track).unwrap();
+        track = list(&connection).unwrap().remove(0);
+        connection
+            .execute(
+                "UPDATE tracks SET imported_at=123, updated_at=456 WHERE id=?1",
+                [track.id],
+            )
+            .unwrap();
+        track.title = "Everlong (remastered)".into();
+
+        apply_update(&connection, &track).unwrap();
+        let updated = list(&connection).unwrap().remove(0);
+
+        assert_eq!(updated.imported_at, 123);
+        assert_ne!(updated.updated_at, 456);
+    }
+
+    #[test]
     fn stores_and_clears_musicbrainz_identity() {
         let directory = tempfile::tempdir().unwrap();
         let connection = init(&directory.path().join("library.sqlite3")).unwrap();
@@ -248,6 +379,7 @@ mod tests {
             duration_secs: 250,
             format: "MP3".into(),
             tags: vec![],
+            imported_at: 0,
             updated_at: 0,
             cover_data_url: None,
         };

@@ -868,13 +868,18 @@ function ArtworkPreview({
     album: string
     artworkUrl?: string | null
 }) {
+    const [imageFailed, setImageFailed] = useState(false)
+
+    useEffect(() => setImageFailed(false), [artworkUrl])
+
     return (
         <div className="cover-bezel relative flex h-32 w-32 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-700 bg-slate-800">
-            {artworkUrl ? (
+            {artworkUrl && !imageFailed ? (
                 <img
                     src={artworkUrl}
                     alt={`${album} cover`}
                     className="h-full w-full object-cover"
+                    onError={() => setImageFailed(true)}
                 />
             ) : (
                 <Disc3 className="h-12 w-12 text-slate-600" />

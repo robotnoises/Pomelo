@@ -9,6 +9,7 @@ export type Track = {
     durationSecs: number
     format: string
     tags: string[]
+    importedAt: number
     updatedAt: number
     coverDataUrl?: string | null
 }

@@ -76,7 +76,7 @@ export function Sidebar({
         (track) => !track.artist.trim() || !track.albumArtist.trim(),
     ).length
     const recentCount = tracks.filter(
-        (track) => Date.now() / 1000 - track.updatedAt < 86400 * 7,
+        (track) => Date.now() / 1000 - track.importedAt < 86400 * 7,
     ).length
     const isMac = navigator.platform.toLowerCase().includes("mac")
 

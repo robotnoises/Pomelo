@@ -1817,6 +1817,7 @@ mod tests {
             duration_secs: 250,
             format: "MP3".into(),
             tags: vec![],
+            imported_at: 0,
             updated_at: 0,
             cover_data_url: None,
         };
@@ -1914,6 +1915,7 @@ mod tests {
                 file_path: String::new(),
                 format: "MP3".into(),
                 tags: vec![],
+                imported_at: 0,
                 updated_at: 0,
                 cover_data_url: None,
             })
@@ -1964,6 +1966,7 @@ mod tests {
             duration_secs: 250,
             format: "MP3".into(),
             tags: vec![],
+            imported_at: 0,
             updated_at: 0,
             cover_data_url: None,
         };
@@ -1998,6 +2001,7 @@ mod tests {
             duration_secs: 250,
             format: "MP3".into(),
             tags: vec![],
+            imported_at: 0,
             updated_at: 0,
             cover_data_url: None,
         };
@@ -2077,6 +2081,7 @@ mod tests {
             duration_secs: 237,
             format: "MP3".into(),
             tags: vec![],
+            imported_at: 0,
             updated_at: 0,
             cover_data_url: None,
         };
