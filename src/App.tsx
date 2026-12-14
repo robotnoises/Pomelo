@@ -330,6 +330,13 @@ export default function App({ api }: Props) {
         [tracks, filter, search],
     )
 
+    const inspectedTrack =
+        filter.type !== "downloads" &&
+        selected &&
+        filtered.some((track) => track.id === selected.id)
+            ? selected
+            : null
+
     const playTrack = (track: Track) => {
         setPlayingId(track.id)
         setSelectedId(track.id)
@@ -966,8 +973,8 @@ export default function App({ api }: Props) {
                     />
                 )}
                 <TrackInspector
-                    track={selected}
-                    coverDataUrl={selectedCover}
+                    track={inspectedTrack}
+                    coverDataUrl={inspectedTrack ? selectedCover : undefined}
                     saving={saving}
                     deleting={deleting}
                     onSave={handleSave}
