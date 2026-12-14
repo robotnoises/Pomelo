@@ -47,6 +47,17 @@ npm run build-storybook
 cd src-tauri && cargo check
 ```
 
+## Versioning and releases
+
+Pomelo uses conventional commit subjects and Git tags as its release history. Run the **Build release** workflow from GitHub Actions to calculate a version, build the macOS app, create a `vX.Y.Z` tag, and publish the DMG in a GitHub release.
+
+- `feat:` increments the minor version.
+- `type!:` or a `BREAKING CHANGE:` footer increments the major version.
+- Any other untagged commit increments the patch version.
+- If no version tag exists yet, the first release uses the version declared in the repository (`0.2.0`).
+
+`npm run tauri:build` uses the same calculation for local application builds. It temporarily applies the calculated version to the npm, Cargo, and Tauri manifests, then restores the tracked files after the build. Use `npm run version:calculate` to inspect the next version without building.
+
 ## Library safety
 
 Pomelo copies local imports into its own library. Metadata edits can rename and move the managed copy. URL downloads should only be used for audio you have permission to download.
