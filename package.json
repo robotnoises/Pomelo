@@ -1,6 +1,6 @@
 {
   "name": "pomelo",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Pomelo is a desktop music library, tag editor, player, and importer for local collections.",
   "type": "module",
@@ -12,6 +12,7 @@
     "tauri:dev": "tauri dev",
     "tauri:build": "node scripts/build-app.mjs",
     "version:calculate": "node scripts/version.mjs",
+    "version:set": "node scripts/set-version.mjs",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
     "format": "prettier --write src .storybook vite.config.ts",

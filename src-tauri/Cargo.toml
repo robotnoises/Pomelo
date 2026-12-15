@@ -1,6 +1,6 @@
 [package]
 name = "pomelo"
-version = "0.2.0"
+version = "0.3.0"
 description = "Pomelo desktop music library"
 authors = ["Pomelo"]
 edition = "2021"
