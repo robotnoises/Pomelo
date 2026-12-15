@@ -1,4 +1,4 @@
-import { Disc3, Play } from "lucide-react"
+import { Disc3, Play, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import type { Track } from "../types"
 import {
@@ -25,6 +25,7 @@ type Props = {
     onSelectionChange: (trackIds: number[]) => void
     onPlay: (track: Track) => void
     onCleanup?: () => void
+    onClearSearch?: () => void
 }
 
 const time = (seconds: number) =>
@@ -54,6 +55,7 @@ export function TrackTable({
     onSelectionChange,
     onPlay,
     onCleanup,
+    onClearSearch,
 }: Props) {
     const scrollRef = useRef<HTMLDivElement>(null)
     const tableRef = useRef<HTMLTableElement>(null)
@@ -209,7 +211,7 @@ export function TrackTable({
     const bottomSpacer = (tracks.length - end) * ROW_HEIGHT
 
     return (
-        <section className="mac-content relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        <section className="mac-content relative flex min-w-[420px] flex-1 flex-col overflow-hidden">
             <div className="flex h-12 shrink-0 items-center justify-between border-b border-slate-800 px-4">
                 <div className="flex items-baseline gap-2">
                     <strong className="text-[13px] font-medium text-slate-100">
@@ -220,22 +222,37 @@ export function TrackTable({
                         {tracks.length === 1 ? "track" : "tracks"}
                     </span>
                 </div>
-                {selectedCount > 0 && (
-                    <div className="flex items-center gap-1">
-                        <span className="mr-1 font-mono text-xs text-slate-400">
-                            {selectedCount} selected
-                        </span>
+                <div className="flex items-center gap-2">
+                    {onClearSearch && (
                         <Button
                             variant="ghost"
                             size="sm"
-                            className="h-8 px-2 text-xs text-slate-400"
-                            onClick={() => onSelectionChange([])}
+                            className="h-7 px-2 text-xs text-slate-400"
+                            onClick={onClearSearch}
                         >
-                            Clear
+                            <X />
+                            Clear search
                         </Button>
-                        {onCleanup && <AbracadabraButton onClick={onCleanup} />}
-                    </div>
-                )}
+                    )}
+                    {selectedCount > 0 && (
+                        <div className="flex items-center gap-1">
+                            <span className="mr-1 font-mono text-xs text-slate-400">
+                                {selectedCount} selected
+                            </span>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 px-2 text-xs text-slate-400"
+                                onClick={() => onSelectionChange([])}
+                            >
+                                Clear
+                            </Button>
+                            {onCleanup && (
+                                <AbracadabraButton onClick={onCleanup} />
+                            )}
+                        </div>
+                    )}
+                </div>
             </div>
             <div
                 ref={scrollRef}

@@ -76,7 +76,7 @@ export function DownloadsPane({
     }, [activeCount])
 
     return (
-        <section className="mac-content relative flex min-w-0 flex-1 flex-col overflow-hidden">
+        <section className="mac-content relative flex min-w-[420px] flex-1 flex-col overflow-hidden">
             <div className="flex h-12 shrink-0 items-center border-b border-slate-800 px-4">
                 <div className="flex items-baseline gap-2">
                     <strong className="text-[13px] font-medium text-slate-100">

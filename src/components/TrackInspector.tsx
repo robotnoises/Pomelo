@@ -19,6 +19,7 @@ import { Label } from "./ui/label"
 type Props = {
     track: Track | null
     coverDataUrl?: string | null
+    width?: number
     saving: boolean
     deleting: boolean
     onSave: (update: TrackUpdate) => void
@@ -33,6 +34,7 @@ const time = (seconds: number) =>
 export function TrackInspector({
     track,
     coverDataUrl,
+    width,
     saving,
     deleting,
     onSave,
@@ -52,7 +54,10 @@ export function TrackInspector({
 
     if (!track || !draft)
         return (
-            <aside className="mac-inspector flex w-[clamp(280px,22vw,320px)] shrink-0 flex-col items-center justify-center border-l border-slate-800 p-6 text-center">
+            <aside
+                className="mac-inspector flex w-[clamp(280px,22vw,320px)] shrink-0 flex-col items-center justify-center overflow-hidden p-6 text-center"
+                style={width ? { width } : undefined}
+            >
                 <Disc3
                     className="mb-4 h-10 w-10 text-slate-700"
                     strokeWidth={1.25}
@@ -73,7 +78,10 @@ export function TrackInspector({
     const preview = `~/Music/Pomelo/${safe(draft.albumArtist)}/${safe(draft.album)}/${draft.trackNum ? `${String(draft.trackNum).padStart(2, "0")} - ` : ""}${safe(draft.title)}.${audioFormat.toLowerCase()}`
 
     return (
-        <aside className="mac-inspector flex w-[clamp(280px,22vw,320px)] shrink-0 flex-col overflow-hidden border-l border-slate-800">
+        <aside
+            className="mac-inspector flex w-[clamp(280px,22vw,320px)] shrink-0 flex-col overflow-hidden"
+            style={width ? { width } : undefined}
+        >
             <div className="min-h-0 flex-1 overflow-y-auto">
                 <div className="flex min-h-full flex-col px-4 pb-4 pt-4">
                     <div className="mb-4 flex flex-col items-center text-center">

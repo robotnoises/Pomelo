@@ -19,6 +19,7 @@ import { cn } from "../lib/utils"
 type Props = {
     tracks: Track[]
     filter: LibraryFilter
+    width?: number
     downloadCount?: number
     downloadsActive?: boolean
     searching?: boolean
@@ -39,6 +40,7 @@ const active = (
 export function Sidebar({
     tracks,
     filter,
+    width,
     downloadCount = 0,
     downloadsActive = false,
     searching = false,
@@ -81,7 +83,10 @@ export function Sidebar({
     const isMac = navigator.platform.toLowerCase().includes("mac")
 
     return (
-        <aside className="mac-sidebar flex w-[280px] shrink-0 flex-col border-r border-slate-800">
+        <aside
+            className="mac-sidebar flex w-[280px] shrink-0 flex-col overflow-hidden"
+            style={width ? { width } : undefined}
+        >
             <div className="flex h-12 shrink-0 items-center border-b border-slate-800 px-4">
                 {onOpenSearch && onRevealLibrary && onAdd && (
                     <TooltipProvider delayDuration={900}>

@@ -9,6 +9,7 @@ import { TrackInspector } from "./components/TrackInspector"
 import { TrackTable } from "./components/TrackTable"
 import { TransportBar } from "./components/TransportBar"
 import { DownloadsPane } from "./components/DownloadsPane"
+import { LayoutBar } from "./components/LayoutBar"
 import {
     CleanupConfirmationDialog,
     CleanupProgressDialog,
@@ -80,6 +81,35 @@ type Props = {
     api: PomeloApi
 }
 
+type PaneSide = "left" | "right"
+
+const LEFT_PANEL_MIN_WIDTH = 280
+const RIGHT_PANEL_MIN_WIDTH = 280
+const PANEL_MAX_WIDTH = 560
+const CONTENT_MIN_WIDTH = 420
+const RESIZE_HANDLE_WIDTH = 1
+
+const readLayoutValue = (key: string, fallback: number | boolean) => {
+    try {
+        const stored = localStorage.getItem(key)
+
+        if (stored === null) return fallback
+
+        const value = JSON.parse(stored) as unknown
+        return typeof value === typeof fallback ? value : fallback
+    } catch {
+        return fallback
+    }
+}
+
+const readPanelWidth = (key: string, fallback: number, minimum: number) => {
+    const value = readLayoutValue(key, fallback)
+
+    return typeof value === "number" && Number.isFinite(value)
+        ? Math.max(minimum, Math.min(PANEL_MAX_WIDTH, value))
+        : fallback
+}
+
 export default function App({ api }: Props) {
     const [tracks, setTracks] = useState<Track[]>([])
     const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -137,6 +167,106 @@ export default function App({ api }: Props) {
     )
     const requestedCovers = useRef(new Set<string>())
     const audioRef = useRef<HTMLAudioElement>(null)
+    const mainRef = useRef<HTMLElement>(null)
+    const paneResize = useRef<{
+        side: PaneSide
+        startX: number
+        startWidth: number
+    } | null>(null)
+    const [leftPanelVisible, setLeftPanelVisible] = useState(
+        () => readLayoutValue("pomelo.leftPanelVisible", true) as boolean,
+    )
+    const [rightPanelVisible, setRightPanelVisible] = useState(
+        () => readLayoutValue("pomelo.rightPanelVisible", true) as boolean,
+    )
+    const [leftPanelWidth, setLeftPanelWidth] = useState(() =>
+        readPanelWidth(
+            "pomelo.leftPanelWidth",
+            LEFT_PANEL_MIN_WIDTH,
+            LEFT_PANEL_MIN_WIDTH,
+        ),
+    )
+    const [rightPanelWidth, setRightPanelWidth] = useState(() =>
+        readPanelWidth(
+            "pomelo.rightPanelWidth",
+            Math.max(
+                RIGHT_PANEL_MIN_WIDTH,
+                Math.min(PANEL_MAX_WIDTH, window.innerWidth * 0.22),
+            ),
+            RIGHT_PANEL_MIN_WIDTH,
+        ),
+    )
+
+    useEffect(() => {
+        localStorage.setItem(
+            "pomelo.leftPanelVisible",
+            JSON.stringify(leftPanelVisible),
+        )
+        localStorage.setItem(
+            "pomelo.rightPanelVisible",
+            JSON.stringify(rightPanelVisible),
+        )
+        localStorage.setItem(
+            "pomelo.leftPanelWidth",
+            JSON.stringify(leftPanelWidth),
+        )
+        localStorage.setItem(
+            "pomelo.rightPanelWidth",
+            JSON.stringify(rightPanelWidth),
+        )
+    }, [leftPanelVisible, rightPanelVisible, leftPanelWidth, rightPanelWidth])
+
+    useEffect(() => {
+        const element = mainRef.current
+
+        if (!element) return
+
+        const fitPanels = () => {
+            const handleCount =
+                Number(leftPanelVisible) + Number(rightPanelVisible)
+            const availableWidth =
+                element.clientWidth -
+                CONTENT_MIN_WIDTH -
+                handleCount * RESIZE_HANDLE_WIDTH
+            let nextLeft = leftPanelWidth
+            let nextRight = rightPanelWidth
+
+            if (leftPanelVisible && rightPanelVisible) {
+                let excess = nextLeft + nextRight - availableWidth
+                const rightReduction = Math.min(
+                    Math.max(0, excess),
+                    nextRight - RIGHT_PANEL_MIN_WIDTH,
+                )
+
+                nextRight -= rightReduction
+                excess -= rightReduction
+                nextLeft -= Math.min(
+                    Math.max(0, excess),
+                    nextLeft - LEFT_PANEL_MIN_WIDTH,
+                )
+            } else if (leftPanelVisible) {
+                nextLeft = Math.min(
+                    nextLeft,
+                    Math.max(LEFT_PANEL_MIN_WIDTH, availableWidth),
+                )
+            } else if (rightPanelVisible) {
+                nextRight = Math.min(
+                    nextRight,
+                    Math.max(RIGHT_PANEL_MIN_WIDTH, availableWidth),
+                )
+            }
+
+            if (nextLeft !== leftPanelWidth) setLeftPanelWidth(nextLeft)
+            if (nextRight !== rightPanelWidth) setRightPanelWidth(nextRight)
+        }
+
+        fitPanels()
+
+        const observer = new ResizeObserver(fitPanels)
+        observer.observe(element)
+
+        return () => observer.disconnect()
+    }, [leftPanelVisible, rightPanelVisible, leftPanelWidth, rightPanelWidth])
 
     useEffect(() => {
         api.listTracks().then((items) => {
@@ -367,6 +497,78 @@ export default function App({ api }: Props) {
         playTrack(tracks[(index + direction + tracks.length) % tracks.length])
     }
 
+    const resizePane = (side: PaneSide, startWidth: number, deltaX: number) => {
+        const containerWidth = mainRef.current?.clientWidth ?? window.innerWidth
+        const handleCount = Number(leftPanelVisible) + Number(rightPanelVisible)
+        const otherWidth =
+            side === "left"
+                ? rightPanelVisible
+                    ? rightPanelWidth
+                    : 0
+                : leftPanelVisible
+                  ? leftPanelWidth
+                  : 0
+        const minimumWidth =
+            side === "left" ? LEFT_PANEL_MIN_WIDTH : RIGHT_PANEL_MIN_WIDTH
+        const maximumWidth = Math.max(
+            minimumWidth,
+            Math.min(
+                PANEL_MAX_WIDTH,
+                containerWidth -
+                    CONTENT_MIN_WIDTH -
+                    otherWidth -
+                    handleCount * RESIZE_HANDLE_WIDTH,
+            ),
+        )
+        const nextWidth = Math.max(
+            minimumWidth,
+            Math.min(
+                maximumWidth,
+                startWidth + (side === "left" ? deltaX : -deltaX),
+            ),
+        )
+
+        if (side === "left") setLeftPanelWidth(nextWidth)
+        else setRightPanelWidth(nextWidth)
+    }
+
+    const startPaneResize = (
+        event: React.PointerEvent<HTMLDivElement>,
+        side: PaneSide,
+    ) => {
+        event.preventDefault()
+
+        paneResize.current = {
+            side,
+            startX: event.clientX,
+            startWidth: side === "left" ? leftPanelWidth : rightPanelWidth,
+        }
+        event.currentTarget.setPointerCapture(event.pointerId)
+        document.body.style.cursor = "col-resize"
+        document.body.style.userSelect = "none"
+    }
+
+    const movePaneResize = (event: React.PointerEvent<HTMLDivElement>) => {
+        const resize = paneResize.current
+
+        if (!resize) return
+
+        resizePane(
+            resize.side,
+            resize.startWidth,
+            event.clientX - resize.startX,
+        )
+    }
+
+    const finishPaneResize = (event: React.PointerEvent<HTMLDivElement>) => {
+        if (event.currentTarget.hasPointerCapture(event.pointerId))
+            event.currentTarget.releasePointerCapture(event.pointerId)
+
+        paneResize.current = null
+        document.body.style.cursor = ""
+        document.body.style.userSelect = ""
+    }
+
     useEffect(() => {
         const key = (event: KeyboardEvent) => {
             const target = event.target as HTMLElement
@@ -391,6 +593,18 @@ export default function App({ api }: Props) {
             if (modifier && !editable && pressed === "a") {
                 event.preventDefault()
                 setModalOpen(true)
+                return
+            }
+
+            if (modifier && pressed === "b") {
+                event.preventDefault()
+                setLeftPanelVisible((visible) => !visible)
+                return
+            }
+
+            if (modifier && pressed === "r") {
+                event.preventDefault()
+                setRightPanelVisible((visible) => !visible)
                 return
             }
 
@@ -923,18 +1137,32 @@ export default function App({ api }: Props) {
     return (
         <div className="flex h-screen w-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
             <Toolbar />
-            <main className="flex min-h-0 flex-1 overflow-hidden">
-                <Sidebar
-                    tracks={tracks}
-                    filter={filter}
-                    downloadCount={downloads.length}
-                    downloadsActive={activeDownloadCount > 0}
-                    searching={Boolean(search.trim())}
-                    onFilter={setFilter}
-                    onOpenSearch={() => setSearchOpen(true)}
-                    onAdd={() => setModalOpen(true)}
-                    onRevealLibrary={handleRevealLibrary}
-                />
+            <main ref={mainRef} className="flex min-h-0 flex-1 overflow-hidden">
+                {leftPanelVisible && (
+                    <>
+                        <Sidebar
+                            tracks={tracks}
+                            filter={filter}
+                            width={leftPanelWidth}
+                            downloadCount={downloads.length}
+                            downloadsActive={activeDownloadCount > 0}
+                            searching={Boolean(search.trim())}
+                            onFilter={setFilter}
+                            onOpenSearch={() => setSearchOpen(true)}
+                            onAdd={() => setModalOpen(true)}
+                            onRevealLibrary={handleRevealLibrary}
+                        />
+                        <PaneResizeHandle
+                            side="left"
+                            onPointerDown={startPaneResize}
+                            onPointerMove={movePaneResize}
+                            onPointerEnd={finishPaneResize}
+                            onNudge={(deltaX) =>
+                                resizePane("left", leftPanelWidth, deltaX)
+                            }
+                        />
+                    </>
+                )}
                 {filter.type === "downloads" ? (
                     <DownloadsPane
                         jobs={downloads}
@@ -970,19 +1198,46 @@ export default function App({ api }: Props) {
                         }
                         onPlay={playTrack}
                         onCleanup={openCleanup}
+                        onClearSearch={
+                            search.trim() ? () => setSearch("") : undefined
+                        }
                     />
                 )}
-                <TrackInspector
-                    track={inspectedTrack}
-                    coverDataUrl={inspectedTrack ? selectedCover : undefined}
-                    saving={saving}
-                    deleting={deleting}
-                    onSave={handleSave}
-                    onChooseCover={handleChooseCover}
-                    onDelete={handleDelete}
-                    onReveal={(path) => api.revealInFinder(path)}
-                />
+                {rightPanelVisible && (
+                    <>
+                        <PaneResizeHandle
+                            side="right"
+                            onPointerDown={startPaneResize}
+                            onPointerMove={movePaneResize}
+                            onPointerEnd={finishPaneResize}
+                            onNudge={(deltaX) =>
+                                resizePane("right", rightPanelWidth, deltaX)
+                            }
+                        />
+                        <TrackInspector
+                            track={inspectedTrack}
+                            coverDataUrl={
+                                inspectedTrack ? selectedCover : undefined
+                            }
+                            width={rightPanelWidth}
+                            saving={saving}
+                            deleting={deleting}
+                            onSave={handleSave}
+                            onChooseCover={handleChooseCover}
+                            onDelete={handleDelete}
+                            onReveal={(path) => api.revealInFinder(path)}
+                        />
+                    </>
+                )}
             </main>
+            <LayoutBar
+                leftVisible={leftPanelVisible}
+                rightVisible={rightPanelVisible}
+                onToggleLeft={() => setLeftPanelVisible((visible) => !visible)}
+                onToggleRight={() =>
+                    setRightPanelVisible((visible) => !visible)
+                }
+            />
             <TransportBar
                 track={currentWithCover}
                 playing={playing}
@@ -1156,5 +1411,48 @@ export default function App({ api }: Props) {
                 )}
             </div>
         </div>
+    )
+}
+
+function PaneResizeHandle({
+    side,
+    onPointerDown,
+    onPointerMove,
+    onPointerEnd,
+    onNudge,
+}: {
+    side: PaneSide
+    onPointerDown: (
+        event: React.PointerEvent<HTMLDivElement>,
+        side: PaneSide,
+    ) => void
+    onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => void
+    onPointerEnd: (event: React.PointerEvent<HTMLDivElement>) => void
+    onNudge: (deltaX: number) => void
+}) {
+    return (
+        <div
+            role="separator"
+            aria-label={`Resize ${side === "left" ? "library sidebar" : "track inspector"}`}
+            aria-orientation="vertical"
+            tabIndex={0}
+            className="relative z-20 w-px shrink-0 cursor-col-resize touch-none bg-slate-800 outline-none transition-colors before:absolute before:inset-y-0 before:-left-1.5 before:-right-1.5 before:content-[''] hover:bg-blue-500/70 focus-visible:bg-blue-400"
+            onPointerDown={(event) => onPointerDown(event, side)}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerEnd}
+            onPointerCancel={onPointerEnd}
+            onLostPointerCapture={onPointerEnd}
+            onKeyDown={(event) => {
+                if (event.key === "ArrowLeft") {
+                    event.preventDefault()
+                    onNudge(-12)
+                }
+
+                if (event.key === "ArrowRight") {
+                    event.preventDefault()
+                    onNudge(12)
+                }
+            }}
+        />
     )
 }
